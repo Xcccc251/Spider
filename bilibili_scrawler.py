@@ -845,7 +845,6 @@ def get_wbi_keys(session):
     img_key = img_url.rsplit('/', 1)[1].split('.')[0]
     sub_key = sub_url.rsplit('/', 1)[1].split('.')[0]
     return img_key, sub_key
-
 def getWbiKeys() -> tuple[str, str]:
     '获取最新的 img_key 和 sub_key'
     headers = {
