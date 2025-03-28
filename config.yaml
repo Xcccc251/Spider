@@ -1,8 +1,4 @@
 scraping:
-  videos_count: 50
-  videos_per_page: 30
-  interval: 300
-  pages_per_run: 3
   max_retries: 3
 
 app_id: 'cli_a768ce1d96ba100c'

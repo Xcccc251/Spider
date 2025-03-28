@@ -1056,15 +1056,13 @@ def get_video_tag_names_by_bvid(bvid):
                                         params=params,proxies=proxies )
 
             logger.info(f"Response status code: {response.status_code}")
-            res = {}
-
 
             # 处理响应数据异常
             if response.status_code == 200:
                 data = response.json()
                 if data.get("data"):
                     tags = response.json().get("data")
-                    tag_names = []
+                    tag_names = ""
                     res = {
                         "code": response.status_code,
                         "router": "https://api.bilibili.com/x/tag/archive/tags",
@@ -1073,7 +1071,8 @@ def get_video_tag_names_by_bvid(bvid):
                         "created_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
                     }
                     for tag in tags:
-                        tag_names.append(tag.get("tag_name"))
+                        tag_names += tag.get("tag_name") + ","
+                    tag_names = tag_names[:-1]
                     return tag_names, res
                 logger.warning("API response structure unexpected")
                 return {}
