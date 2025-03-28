@@ -6,7 +6,7 @@ import os
 import queue
 import random
 import time
-from concurrent.futures import ThreadPoolExecutor
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from datetime import datetime
 import feishu_api
 import yaml
@@ -450,6 +450,8 @@ def get_register_timedate_by_mid(mid):
     """
     bvid = get_first_video_bvid_by_mid(mid)
     frist_video_detail = get_video_detail_by_bvid(bvid)
+    if frist_video_detail == {}:
+        return ""
     timedate = frist_video_detail.get("pubdate")
     return timedate
 
@@ -565,6 +567,25 @@ def get_top1000_videos_by_keyword_order(keyword,order):
         videos.extend(get_videos_by_keyword_page_order(keyword,page,order))
     return videos
 
+
+def get_top1000_videos_by_keyword_order_v2(keyword, order):
+    videos = []
+
+    # 使用线程池来并发执行任务
+    with ThreadPoolExecutor(max_workers=15) as executor:
+        # 提交任务到线程池
+        futures = [executor.submit(get_videos_by_keyword_page_order, keyword, page, order) for page in range(1, 51)]
+
+        # 等待所有任务完成并收集结果
+        for future in as_completed(futures):
+            try:
+                videos.extend(future.result())
+            except Exception as e:
+                print(f"An error occurred: {e}")
+
+    return videos
+
+
 def get_top100_videos_by_keyword_order(keyword,order):
     videos = []
     for page in range(1,7):
@@ -588,7 +609,7 @@ def get_top100_videos_owner_mid_by_keyword_order(keyword,order):
     return list(authors_dict.values())
 
 def get_top1000_videos_owner_mid_by_keyword_order(keyword,order):
-    videos = get_top1000_videos_by_keyword_order(keyword,order)
+    videos = get_top1000_videos_by_keyword_order_v2(keyword,order)
     authors_dict = {}
     for video in videos:
         mid = video.get("mid")
@@ -602,6 +623,7 @@ def get_top1000_videos_owner_mid_by_keyword_order(keyword,order):
 
 def get_up_detail_by_mid(mid):
     data = get_up_card_data_by_mid(mid)
+    print(data.get("card"))
     up_detail = {
         "uid" : mid,
         "avatar" : data.get("card").get("face"),
@@ -745,10 +767,10 @@ def get_video_data_by_bvid(bvid):
                     res["created_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
                     return data["data"],res
                 logger.warning("API response structure unexpected")
-                return {}
+                return {},{}
 
             logger.warning(f"Non-200 status code: {response.status_code}")
-            return {}
+            return {},{}
 
         except (ProxyError, ConnectionError, Timeout, SSLError) as e:
             logger.warning(f"Proxy connection failed ({type(e).__name__}): {str(e)}")
@@ -761,7 +783,7 @@ def get_video_data_by_bvid(bvid):
             break
 
     logger.error(f"Failed after {max_retries} attempts")
-    return {}
+    return {},{}
 
 def get_video_link_by_bvid(bvid):
     return f"https://www.bilibili.com/video/{bvid}"
@@ -774,6 +796,8 @@ def time_stamp_to_datetime(time_stamp):
 
 def get_video_detail_by_bvid(bvid):
     data,video_response = get_video_data_by_bvid(bvid)
+    if data == {}:
+        return {}
     tags,tags_response = get_video_tag_names_by_bvid(bvid)
     video_detail = {
         "bvid" : bvid,
@@ -845,6 +869,7 @@ def get_wbi_keys(session):
     img_key = img_url.rsplit('/', 1)[1].split('.')[0]
     sub_key = sub_url.rsplit('/', 1)[1].split('.')[0]
     return img_key, sub_key
+
 def getWbiKeys() -> tuple[str, str]:
     '获取最新的 img_key 和 sub_key'
     headers = {
@@ -1088,42 +1113,20 @@ def get_all_videos_by_mid(mid):
 def get_all_videos_by_mid_v2(mid):
     bvid_list = get_all_bvid_list_by_mid_v2(mid)
     video_details = get_video_details_by_bvid_list_v2(bvid_list)
+    for video_detail in video_details:
+        video_detail["uid"] = mid
     return video_details
 
 
+
 def task_up_list():
-    up_list = config.get("up_list")
-    wb = load_workbook(up_list)
-    ws = wb.active
-    idx = 2
-    for row in ws.iter_rows(min_row=2, values_only=True):
-        if row[0] == None:
-            continue
-        if row[1] == "ok":
-            logger.info(f"Up {row[0]} has been scraped, skipping...")
-            idx += 1
-            continue
-        mid = row[0]
-
-        logger.info(f"Starting to get up detail,mid:{mid}")
-        up_detail = get_up_detail_by_mid(mid)
-        save_up_detail(mid,up_detail)
-        logger.info(f"Starting to get videos for up {row[0]}")
-        video_details = get_all_videos_by_mid_v2(mid)
-        save_videos(mid,video_details)
-
-        ws.cell(row=idx, column=2, value="ok")
-        idx += 1
-    wb.save(up_list)
-
-def task_up_list_v2():
     sheet_up_list = config.get("sheet_up_list")
     spreadsheet_token = config.get("spreadsheet_token")
     app_id = config.get("app_id")
     app_serect = config.get("app_serect")
 
     access_token = feishu_api.get_aenant_access_token(app_id,app_serect)
-    up_list = feishu_api.get_up_list_by_range(access_token,spreadsheet_token,sheet_up_list,2,6)
+    up_list = feishu_api.get_up_list_by_range(access_token,spreadsheet_token,sheet_up_list,2,100)
     print(up_list)
     for row in up_list:
         if row["state"] == "ok":
@@ -1137,25 +1140,35 @@ def task_up_list_v2():
         video_details = get_all_videos_by_mid_v2(mid)
         save_videos(mid,video_details)
         feishu_api.update_state_by_rowId(access_token,spreadsheet_token,sheet_up_list,row["row_id"])
+        time.sleep(3)
 
 
 def task_keyword_list():
-    keyword_list = config.get("keyword_list")
-    wb = load_workbook(keyword_list)
-    ws = wb.active
-    idx = 2
-    for row in ws.iter_rows(min_row=2, values_only=True):
-        if row[0] == None:
+    sheet_keyword_list = config.get("sheet_keyword_list")
+    spreadsheet_token = config.get("spreadsheet_token")
+    app_id = config.get("app_id")
+    app_serect = config.get("app_serect")
+    access_token = feishu_api.get_aenant_access_token(app_id,app_serect)
+    keyword_list = feishu_api.get_key_list_by_range(access_token,spreadsheet_token,sheet_keyword_list,2,100)
+    print(keyword_list)
+    for row in keyword_list:
+        if row["state"] == "ok":
+            logger.info(f"Keyword {row["keyword"]} has been scraped, skipping...")
             continue
-        if row[1] == "ok":
-            logger.info(f"Keyword {row[0]} has been scraped, skipping...")
-            idx += 1
-            continue
-        keyword = row[0]
-        get_top1000_videos_owner_mid_by_keyword_order(keyword,order_by_views)
-        ws.cell(row=idx, column=2, value="ok")
-        idx += 1
-    wb.save(keyword_list)
+        keyword = row["keyword"]
+        authors = get_top100_videos_owner_mid_by_keyword_order(keyword,order_by_views)
+        for author in authors:
+            mid = author["mid"]
+            logger.info(f"Starting to get up detail,mid:{mid}")
+            up_detail = get_up_detail_by_mid(mid)
+            save_up_detail(mid, up_detail)
+            logger.info(f"Starting to get videos for up {mid}")
+            video_details = get_all_videos_by_mid_v2(mid)
+            save_videos(mid, video_details)
+            time.sleep(3)
+        feishu_api.update_state_by_rowId(access_token,spreadsheet_token,sheet_keyword_list,row["row_id"])
+
+
 
 def main():
     # 初始化代理IP列表
@@ -1165,9 +1178,8 @@ def main():
     proxy_update_thread = threading.Thread(target=update_proxy_periodically, daemon=True)
     proxy_update_thread.start()
 
-    task_up_list_v2()
-
-    # task_keyword_list()
+    task_up_list()
+    task_keyword_list()
 
 
 

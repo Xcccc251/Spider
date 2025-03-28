@@ -1,0 +1,19 @@
+# oss 上传
+import oss2
+from .exception import oss_upload_exception, oss_delete_exception
+class OSSManager:
+    def __init__(self, access_key_id, access_key_secret):
+        self.auth = oss2.Auth(access_key_id, access_key_secret)
+    def upload_file(self, endpoint, bucket, file_path, file):
+        bucket = oss2.Bucket(self.auth, endpoint, bucket)
+        result = bucket.put_object(file_path, file)
+        if result.status != 200:
+            raise oss_upload_exception
+    def delete_file(self, endpoint, bucket, file_path):
+        bucket = oss2.Bucket(self.auth, endpoint, bucket)
+        result = bucket.delete_object(file_path)
+        if result.status != 204:
+            raise oss_delete_exception
+
+oss_manager = OSSManager(OSS_ACCESS_KEY_ID, OSS_ACCESS_KEY_SECRET)
+oss_manager.upload_file(OSS_ENDPOINT_GLOBAL, OSS_BUCKET_GLOBAL, file_path, file_stream)

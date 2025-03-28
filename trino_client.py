@@ -1,0 +1,110 @@
+from impala.dbapi import connect
+import time
+class Presto(object):
+    __instance = None
+    def __new__(cls, *args, **kwargs):
+        if cls.__instance is None:
+            cls.__instance = super(Presto, cls).__new__(cls, *args, **kwargs)
+        return cls.__instance
+    def result_iterator(self, cursor, buffer=1000):
+        while True:
+            results = cursor.fetchmany(buffer)
+            if not results:
+                break
+            for result in results:
+                yield result
+    def run_sync(self, sql, is_fetch, engine_type, is_farlight=False):
+        """
+        同步请求,能满足大多数使用场景
+        :param sql: 需要执行的SQL
+        :param is_fetch: 是否需要拉取结果
+        :param engine_type: 执行sql引擎类型
+        :return:
+        """
+        config = {
+            'host': 'bbx.lilithgame.com',  # hiveserver2的连接地址
+            'port': 10000,  # hiveserver2的连接端口
+            'user': "0734999153790a93eae2854f6ea4909dShyuBgTVBsv",  # 用户名  api_key/user
+            'password': 'jTesP5YwFnKto8ZN250jyB7FdUW8WA7uHlDqCwdIU2',  # 密码  api_secret/id_token
+            "auth_mechanism": 'plain',  # 认证方式，此处固定为示例值
+            "engine_type": engine_type,  # 查询引擎类型 trino/impala/hive
+            "query_operator": "guohuiliang",  # sql执行操作者，推荐使用公司邮箱前缀
+            "timeout": 600  # sql执行单次RPC调用超时时间
+        }
+        if is_farlight:
+            config['host'] = 'bbx.farlightgames.com'
+        # 建立连接
+        conn = connect(**config)
+        cursor = conn.cursor()
+        # 异步执行sql
+        # print(f"Execute sql:{sql}")
+        try:
+            cursor.execute(sql)
+            # 拉取结果
+            if is_fetch:
+                res_data_list = []
+                # print(cursor.description)
+                for row in self.result_iterator(cursor):
+                    # print(row)
+                    res_data_list.append(row)
+                return res_data_list
+        except Exception as e:
+            print(e)
+        finally:
+            cursor.close()
+            conn.close()
+    def run_async(self, sql, is_fetch, engine_type, is_farlight=False):
+        """
+        异步请求,可获取执行中间的状态信息
+        :param sql: 需要执行的SQL
+        :param is_fetch: 是否有结果
+        :param engine_type: 执行sql引擎类型
+        :return:
+        """
+        # 连接配置
+        config = {
+            'host': 'bbx.lilithgame.com',  # hiveserver2的连接地址
+            'port': 10000,  # hiveserver2的连接端口
+            'user': "0734999153790a93eae2854f6ea4909dShyuBgTVBsv",  # 用户名  api_key/user
+            'password': 'jTesP5YwFnKto8ZN250jyB7FdUW8WA7uHlDqCwdIU2',  # 密码  api_secret/id_token
+            "auth_mechanism": 'plain',  # 认证方式，此处固定为示例值
+            "engine_type": engine_type,  # 查询引擎类型 trino/impala/hive
+            "query_operator": "guohuiliang",  # sql执行操作者，推荐使用公司邮箱前缀
+            "timeout": 600  # sql执行单次RPC调用超时时间
+        }
+        if is_farlight:
+            config['host'] = 'bbx.farlightgames.com'
+        # 建立连接
+        conn = connect(**config)
+        cursor = conn.cursor()
+        # 异步执行sql
+        # print(f"Execute sql:{sql}")
+        try:
+            cursor.execute_async(sql)
+            # 轮询状态
+            loop_start = time.time()
+            while True:
+                (execute_state, execute_process) = cursor.get_execute_state()
+                print(f"execute_state: {execute_state},execute_process: {execute_process}")
+                if not cursor.op_state_is_executing(execute_state):
+                    break
+                time.sleep(cursor.get_sleep_interval(loop_start))
+            # 拉取结果
+            if is_fetch:
+                # print(cursor.description)
+                res_data_list = []
+                for row in self.result_iterator(cursor):
+                    # print(row)
+                    res_data_list.append(row)
+                return res_data_list
+        except Exception as e:
+            print(e)
+        finally:
+            cursor.close()
+            conn.close()
+    def get(self, sql, is_fetch=True, engine_type='trino'):
+        res_list = self.run_sync(sql, is_fetch, engine_type)
+        return res_list
+
+presto = Presto()
+rows = presto.run_sync(sql, True, 'trino', True) # sql 就是执行的 sql 语句

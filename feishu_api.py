@@ -81,17 +81,21 @@ def get_key_list_by_range(access_token,spreadsheetToken,sheetId,start,end):
         timeout=10
     )
     lists = response.json().get("data").get("valueRange").get("values")
-    up_list = []
+    keyword_list = []
     cur_index = start
     for list in lists:
-        up = {
+        if list[0] == None:
+            continue
+        if list[0] == "":
+            continue
+        keyword = {
             "row_id" : cur_index,
             "keyword" : str(list[0]),
             "state" : str(list[1])
         }
-        up_list.append(up)
+        keyword_list.append(keyword)
         cur_index += 1
-    return up_list
+    return keyword_list
 
 def update_state_by_rowId(access_token,spreadsheetToken,sheetId,row_id):
     headers = {
@@ -115,12 +119,3 @@ def update_state_by_rowId(access_token,spreadsheetToken,sheetId,row_id):
         json=json,
         timeout=10
     )
-
-def main():
-    # print(get_aenant_access_token(APP_ID,APP_SECRET))
-    access_token = get_aenant_access_token(APP_ID,APP_SECRET)
-    # print(get_key_list_by_range(access_token,spreadsheetToken,sheet_keyword_list,2,2))
-    update_state_by_rowId(access_token,spreadsheetToken,sheet_up_list,4)
-
-if __name__ == "__main__":
-    main()
