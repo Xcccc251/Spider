@@ -1,6 +1,16 @@
 # oss 上传
+import json
+import tempfile
+import threading
+import uuid
+from datetime import datetime
+import time
 import oss2
 import requests
+
+
+endpoint = "oss-cn-shanghai.aliyuncs.com"
+bucket_name = "ad-web-scraper"
 
 
 class MyOssError(Exception):
@@ -20,6 +30,25 @@ class OSSManager:
         result = bucket.put_object(file_path, file)
         if result.status != 200:
             raise oss_upload_exception
+
+    def upload_up_response(self,endpoint, bucket_name, date,request_id,mid,response):
+        bucket = oss2.Bucket(self.auth, endpoint, bucket_name)
+        json_str = json.dumps(response, indent=4, ensure_ascii=False)
+        json_bytes = json_str.encode("utf-8")
+        result = bucket.put_object(f"bilibili/users/{date}/{request_id}/{mid}.json", json_bytes,
+                                   headers={"Content-Type": "application/json"})
+        if result.status != 200:
+            raise oss_upload_exception
+
+    def upload_video_response(self,endpoint, bucket_name, date,request_id,bvid,response):
+        bucket = oss2.Bucket(self.auth, endpoint, bucket_name)
+        json_str = json.dumps(response, indent=4, ensure_ascii=False)
+        json_bytes = json_str.encode("utf-8")
+        result = bucket.put_object(f"bilibili/posts/{date}/{request_id}/{bvid}.json", json_bytes,
+                                   headers={"Content-Type": "application/json"})
+        if result.status != 200:
+            raise oss_upload_exception
+
     def delete_file(self, endpoint, bucket, file_path):
         bucket = oss2.Bucket(self.auth, endpoint, bucket)
         result = bucket.delete_object(file_path)
@@ -44,18 +73,20 @@ def get_token():
     response = requests.get("https://ad-yunwei-tools.lilith.com/get-sts-token", headers=headers,json=json)
     return response.json()
 
-
-
-
-def main():
+def upload_user_response(date,request_id,mid,response):
     token = get_token()
-    endpoint = "oss-cn-shanghai.aliyuncs.com"
-    bucket_name = "ad-web-scraper"
-    oss_manager = OSSManager(token)
-    # with open("oss_download/test.txt", "rb") as file:
-    #     oss_manager.upload_file(endpoint, bucket_name, "test.txt", file)
-    # oss_manager.upload_file(endpoint, bucket_name, "test.txt", "test.txt")
-    # oss_manager.delete_file(endpoint, bucket_name, "test.txt")
-    oss_manager.download_file(endpoint, bucket_name, "test.txt", "oss_download/test2.txt")
-if __name__ == "__main__":
-    main()
+    auth = oss2.StsAuth(token["access_key_id"], token["access_key_secret"],token["security_token"])
+    bucket = oss2.Bucket(auth, endpoint, bucket_name)
+    json_str = json.dumps(response, indent=4, ensure_ascii=False)
+    json_bytes = json_str.encode("utf-8")
+    result = bucket.put_object(f"bilibili/users/{date}/{request_id}/{mid}.json", json_bytes,headers={"Content-Type": "application/json"})
+    print("文件保存到:"+f"bilibili/users/{date}/{request_id}/{mid}.json")
+    if result.status != 200:
+        raise oss_upload_exception
+
+def upload_up_response(date,request_id,mid,response,oss_manager):
+        oss_manager.upload_up_response(endpoint, bucket_name, date,request_id,mid,response)
+def upload_video_response(date,request_id,bvid,response,oss_manager):
+        oss_manager.upload_video_response(endpoint, bucket_name, date,request_id,bvid,response)
+
+

@@ -3,6 +3,7 @@ import concurrent.futures
 import hashlib
 import logging
 import re
+import uuid
 
 from tqdm import tqdm
 import os
@@ -25,6 +26,7 @@ from logging.handlers import TimedRotatingFileHandler
 
 from openpyxl.reader.excel import load_workbook
 from requests.exceptions import ProxyError, Timeout, SSLError,ConnectionError
+from oss import OSSManager,get_token
 
 # 创建日志目录
 LOG_DIR = "./data/bilibili-scrawler/logs"
@@ -632,7 +634,8 @@ def get_top1000_videos_owner_mid_by_keyword_order(keyword,order):
     return authors
 
 def get_up_detail_by_mid(mid):
-    data = get_up_card_data_by_mid(mid)
+    request_id = uuid.uuid4()
+    data = get_up_card_data_by_mid(mid,request_id)
     print(data.get("card"))
     up_detail = {
         "uid" : mid,
@@ -646,11 +649,12 @@ def get_up_detail_by_mid(mid):
         "email" : "",
         "register_date" : get_register_timedate_by_mid(mid),
         "link" : get_up_link_by_mid(mid),
+        "request_id": request_id,
     }
     return up_detail
 
 
-def get_up_card_data_by_mid(mid):
+def get_up_card_data_by_mid(mid,request_id):
     """
     获取指定mid的B站用户名片详情
     """
@@ -968,6 +972,17 @@ def save_up_response(mid,response):
     file_name = dir_name + "/" + str(mid) + ".json"
     with open(file_name, "w", encoding="utf-8") as f:
         f.write(json_str)
+
+
+def save_up_response_to_oss(mid,response):
+    json_str = json.dumps(response, indent=4, ensure_ascii=False)
+    dir_name = "./data/responses" + "/" + "ups" + "/" + str(datetime.now().date())
+    if not os.path.exists(dir_name):
+        os.makedirs(dir_name)
+    file_name = dir_name + "/" + str(mid) + ".json"
+    with open(file_name, "w", encoding="utf-8") as f:
+        f.write(json_str)
+
 
 def save_authors_by_keyword_order(keyword,order,authors):
     json_str = json.dumps(authors, indent=4, ensure_ascii=False)
@@ -1326,7 +1341,21 @@ def task_keyword_list():
         feishu_api.update_state_by_rowId(access_token,spreadsheet_token,sheet_keyword_list,row["row_id"])
 
 
+oss_manager = OSSManager(get_token())
 
+OSS_MANAGER_UPDATE_INTERVAL = 5 * 60
+
+def update_oss_manager():
+    while True:
+        time.sleep(OSS_MANAGER_UPDATE_INTERVAL)
+        try:
+            token = get_token()
+            oss_manager = OSSManager(token)
+            logger.info("OSS manager updated")
+        except Exception as e:
+            logger.error(f"更新OSS manager时出错: {e}")
+
+THIS_REQUEST_TIME = str(datetime.now().date()) + "-" +str(int(time.time()))
 def main():
     # 初始化代理IP列表
     fetch_proxy_list()
@@ -1335,12 +1364,12 @@ def main():
     proxy_update_thread = threading.Thread(target=update_proxy_periodically, daemon=True)
     proxy_update_thread.start()
 
+    # 启动后台线程，定期更新oss
+    oss_manager_update_thread = threading.Thread(target=update_oss_manager, daemon=True)
+    oss_manager_update_thread.start()
+
     task_up_list()
     task_keyword_list()
-
-    # url = get_video_url_720p("BV15m9HYfE62")
-    # download_video_by_url(url)
-
 
 
 if __name__ == "__main__":
