@@ -1,0 +1,2 @@
+matplotlib==3.9.0
+lilith-impyla@ git+https://oauth2:Ak8RKXUgy51Bxgb1jKid@gitlab.lilithgame.com/hdp-pub/bigdata/lilith-impyla@1295ba406bda472533209e477c02de7ed67efd16

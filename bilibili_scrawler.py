@@ -1128,18 +1128,21 @@ def task_up_list():
     up_list = feishu_api.get_up_list_by_range(access_token,spreadsheet_token,sheet_up_list,2,100)
     print(up_list)
     for row in up_list:
-        if row["state"] == "ok":
-            logger.info(f"Up {row["mid"]} has been scraped, skipping...")
-            continue
         mid = row["mid"]
+        if row["state"] == "ok":
+            logger.info(f"Up {mid} has been scraped, skipping...")
+            continue
         logger.info(f"Starting to get up detail,mid:{mid}")
         up_detail = get_up_detail_by_mid(mid)
         save_up_detail(mid,up_detail)
-        logger.info(f"Starting to get videos for up {row["mid"]}")
+        logger.info(f"Starting to get videos for up {mid}")
         video_details = get_all_videos_by_mid_v2(mid)
         save_videos(mid,video_details)
         feishu_api.update_state_by_rowId(access_token,spreadsheet_token,sheet_up_list,row["row_id"])
         time.sleep(3)
+
+
+
 
 
 def task_keyword_list():
@@ -1152,7 +1155,8 @@ def task_keyword_list():
     print(keyword_list)
     for row in keyword_list:
         if row["state"] == "ok":
-            logger.info(f"Keyword {row["keyword"]} has been scraped, skipping...")
+            keyword = row["keyword"]
+            logger.info(f"Keyword {keyword} has been scraped, skipping...")
             continue
         keyword = row["keyword"]
         authors = get_top100_videos_owner_mid_by_keyword_order(keyword,order_by_views)
