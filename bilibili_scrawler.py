@@ -2,6 +2,9 @@ import asyncio
 import concurrent.futures
 import hashlib
 import logging
+import re
+
+from tqdm import tqdm
 import os
 import queue
 import random
@@ -24,7 +27,7 @@ from openpyxl.reader.excel import load_workbook
 from requests.exceptions import ProxyError, Timeout, SSLError,ConnectionError
 
 # 创建日志目录
-LOG_DIR = "/Users/lilithgames/PycharmProjects/bilibili_scrawler/data/bilibili-scrawler/logs"
+LOG_DIR = "./data/bilibili-scrawler/logs"
 
 os.makedirs(LOG_DIR, exist_ok=True)
 
@@ -79,7 +82,7 @@ def setup_logging():
     comments_formatter = logging.Formatter('%(message)s')
 
     # 评论数据文件处理器 - 按天轮转，保留7天
-    comments_log_file = os.path.join(LOG_DIR, "taptap_comments.log")
+    comments_log_file = os.path.join(LOG_DIR, "bilibili_scrawler.log")
     comments_file_handler = TimedRotatingFileHandler(
         comments_log_file,
         when="midnight",
@@ -326,6 +329,13 @@ def get_all_bvid_list_by_mid(mid):
 
     return bvid_list
 
+def get_wx_from_text(text):
+    wx_pattern = r'(?i)(?:wx|vx|v|微信|微)\s*[:：]\s*([a-zA-Z][a-zA-Z0-9_-]{5,19})'
+    matches = re.findall(wx_pattern, text)
+    if matches:
+        return matches[0]
+    else:
+        return ""
 
 def get_all_bvid_list_by_mid_v2(mid):
     bvid_list = []
@@ -934,7 +944,7 @@ def get_bvid_by_mid_wbi(mid):
 
 def save_videos(mid,video_details):
     json_str = json.dumps(video_details, indent=4, ensure_ascii=False)
-    dir_name = "videos" + "/" + str(datetime.now().date())
+    dir_name = "./data/videos" + "/" + str(datetime.now().date())
     if not os.path.exists(dir_name):
         os.makedirs(dir_name)
     file_name = dir_name + "/" + str(mid) + ".json"
@@ -943,7 +953,7 @@ def save_videos(mid,video_details):
 
 def save_video_response(bvid,response):
     json_str = json.dumps(response, indent=4, ensure_ascii=False)
-    dir_name = "responses" + "/" + "videos" + "/" + str(datetime.now().date())
+    dir_name = "./data/responses" + "/" + "videos" + "/" + str(datetime.now().date())
     if not os.path.exists(dir_name):
         os.makedirs(dir_name)
     file_name = dir_name + "/" + str(bvid) + ".json"
@@ -952,7 +962,7 @@ def save_video_response(bvid,response):
 
 def save_up_response(mid,response):
     json_str = json.dumps(response, indent=4, ensure_ascii=False)
-    dir_name = "responses" + "/" + "ups" + "/" + str(datetime.now().date())
+    dir_name = "./data/responses" + "/" + "ups" + "/" + str(datetime.now().date())
     if not os.path.exists(dir_name):
         os.makedirs(dir_name)
     file_name = dir_name + "/" + str(mid) + ".json"
@@ -961,7 +971,7 @@ def save_up_response(mid,response):
 
 def save_authors_by_keyword_order(keyword,order,authors):
     json_str = json.dumps(authors, indent=4, ensure_ascii=False)
-    dir_name = "keyword_authors" + "/" + str(datetime.now().date())
+    dir_name = "./data/keyword_authors" + "/" + str(datetime.now().date())
     if not os.path.exists(dir_name):
         os.makedirs(dir_name)
     file_name = dir_name + "/" + str(keyword) + "_" + str(order) + ".json"
@@ -1030,6 +1040,150 @@ def get_top100_videos():
             logger.error(f"Proxy error: {e}")
 
 
+def get_cid_list_by_bvid(bvid):
+    retries = 0
+    max_retries = 3
+    while retries < max_retries:
+        proxy = get_random_proxy()
+        logger.info(f"Attempt {retries + 1}/{max_retries} with proxy: {proxy}")
+
+        try:
+            proxy_url = f"http://{proxy['ip']}:{proxy['port']}"
+            proxies = {'http': proxy_url, 'https': proxy_url}
+            headers = {
+                'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36',
+                'X-UA': 'V=1&PN=WebApp&LANG=zh_CN&VN_CODE=102&LOC=CN&PLT=PC&DS=Android&UID=3a96137e-5959-4314-b75c-720b7a719718&OS=Mac+OS&OSV=10.15.7&DT=PC',
+                'Referer': "https://www.bilibili.com",
+            }
+
+            params = {
+                "bvid": bvid,
+            }
+            response = requests.get("https://api.bilibili.com/x/player/pagelist", headers=headers,
+                                    params=params, proxies=proxies)
+
+            logger.info(f"Response status code: {response.status_code}")
+
+            # 处理响应数据异常
+            if response.status_code == 200:
+                data = response.json()
+                if data.get("data"):
+                    page_list = data.get("data")
+                    cid_list = []
+                    for page in page_list:
+                        cid_list.append(page.get("cid"))
+                    return cid_list
+                logger.warning("API response structure unexpected")
+                return []
+
+            logger.warning(f"Non-200 status code: {response.status_code}")
+            return []
+
+        except (ProxyError, ConnectionError, Timeout, SSLError) as e:
+            logger.warning(f"Proxy connection failed ({type(e).__name__}): {str(e)}")
+            retries += 1
+            add_proxy_to_blacklist(proxy["ip"])
+            time.sleep(1)  # 失败后等待1秒再重试
+
+        except Exception as e:
+            logger.error(f"Unexpected error: {str(e)}", exc_info=True)
+            break
+
+    logger.error(f"Failed after {max_retries} attempts")
+    return []
+
+def download_video_by_url(url):
+    try:
+        # 设置请求头，模拟浏览器访问（可选）
+        headers = {
+            "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36",
+            "referer": "https://www.bilibili.com",
+        }
+
+        # 发送GET请求，stream=True启用流式下载
+        response = requests.get(url, headers=headers, stream=True)
+        response.raise_for_status()  # 检查请求是否成功
+        save_path = "download_video"
+        if not os.path.exists(save_path):
+            os.makedirs(save_path)
+        filename = "test.mp4"
+        save_path = os.path.join(save_path, filename)
+
+        # # 分块写入文件
+        # with open(save_path, 'wb') as f:
+        #     for chunk in response.iter_content():
+        #         if chunk:  # 过滤保持连接的空白块
+        #             f.write(chunk)
+        total_size = int(response.headers.get('content-length', 0))
+        progress_bar = tqdm(total=total_size, unit='B', unit_scale=True)
+        with open(save_path, 'wb') as f:
+            for chunk in response.iter_content(chunk_size=1024):
+                if chunk:
+                    f.write(chunk)
+                    progress_bar.update(len(chunk))
+        progress_bar.close()
+
+        print(f"视频已保存到: {save_path}")
+        return save_path
+
+    except Exception as e:
+        print(f"下载失败: {e}")
+        return None
+
+
+def get_video_url_720p(bvid):
+    cid_list = get_cid_list_by_bvid(bvid)
+    retries = 0
+    max_retries = 3
+    while retries < max_retries:
+        proxy = get_random_proxy()
+        logger.info(f"Attempt {retries + 1}/{max_retries} with proxy: {proxy}")
+
+        try:
+            proxy_url = f"http://{proxy['ip']}:{proxy['port']}"
+            proxies = {'http': proxy_url, 'https': proxy_url}
+            headers = {
+                'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36',
+                'X-UA': 'V=1&PN=WebApp&LANG=zh_CN&VN_CODE=102&LOC=CN&PLT=PC&DS=Android&UID=3a96137e-5959-4314-b75c-720b7a719718&OS=Mac+OS&OSV=10.15.7&DT=PC',
+                'Referer': "https://www.bilibili.com",
+            }
+
+            params = {
+                "bvid": bvid,
+                "cid" : cid_list[0],
+                "qn" : 64,#720p
+            }
+            session = requests.Session()
+            session.get("https://www.bilibili.com")
+            response = session.get("https://api.bilibili.com/x/player/wbi/playurl", headers=headers,
+                                    params=params, proxies=proxies)
+
+            logger.info(f"Response status code: {response.status_code}")
+
+            # 处理响应数据异常
+            if response.status_code == 200:
+                data = response.json()
+                if data.get("data"):
+                    print(data)
+                    return data.get("data").get("durl")[0].get("url")
+                logger.warning("API response structure unexpected")
+                return ""
+
+            logger.warning(f"Non-200 status code: {response.status_code}")
+            return ""
+
+        except (ProxyError, ConnectionError, Timeout, SSLError) as e:
+            logger.warning(f"Proxy connection failed ({type(e).__name__}): {str(e)}")
+            retries += 1
+            add_proxy_to_blacklist(proxy["ip"])
+            time.sleep(1)  # 失败后等待1秒再重试
+
+        except Exception as e:
+            logger.error(f"Unexpected error: {str(e)}", exc_info=True)
+            break
+
+    logger.error(f"Failed after {max_retries} attempts")
+    return ""
 
 
 def get_video_tag_names_by_bvid(bvid):
@@ -1097,7 +1251,7 @@ def get_video_tag_names_by_bvid(bvid):
 
 def save_up_detail(mid,up_detail):
     json_str = json.dumps(up_detail, indent=4, ensure_ascii=False)
-    dir_name = "ups" + "/" + datetime.now().strftime("%Y-%m-%d")
+    dir_name = "./data/ups" + "/" + datetime.now().strftime("%Y-%m-%d")
     if not os.path.exists(dir_name):
         os.makedirs(dir_name)
     file_name = dir_name + "/" + str(mid) + ".json"
@@ -1183,6 +1337,9 @@ def main():
 
     task_up_list()
     task_keyword_list()
+
+    # url = get_video_url_720p("BV15m9HYfE62")
+    # download_video_by_url(url)
 
 
 

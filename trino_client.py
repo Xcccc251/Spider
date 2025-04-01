@@ -106,5 +106,8 @@ class Presto(object):
         res_list = self.run_sync(sql, is_fetch, engine_type)
         return res_list
 
-# presto = Presto()
-# rows = presto.run_sync(sql, True, 'trino', True) # sql 就是执行的 sql 语句
+presto = Presto()
+sql = ("select * from dap_iceberg.kafka_to_iceberg.dap_web_activity_lb_f2412199")
+rows = presto.run_sync(sql, True, 'trino', True) # sql 就是执行的 sql 语句
+for row in rows:
+    print(row)
