@@ -1311,7 +1311,7 @@ def task_up_list():
             logger.info(f"Starting to get videos for up {mid}")
             video_details = get_all_videos_by_mid_v2(mid)
             insert_bilibili_video_details(video_details,up_detail)
-            feishu_api.update_state_by_rowId(access_token,spreadsheet_token,sheet_up_list,row["row_id"])
+            feishu_api.update_state_by_rowId(access_token,spreadsheet_token,sheet_up_list,row["row_id"],THIS_REQUEST_TIME)
             time.sleep(3)
         start = end + 1
         end = end + 100
@@ -1348,7 +1348,7 @@ def task_keyword_list():
                 video_details = get_all_videos_by_mid_v2(mid)
                 insert_bilibili_video_details(video_details, up_detail)
                 time.sleep(3)
-            feishu_api.update_state_by_rowId(access_token, spreadsheet_token, sheet_keyword_list, row["row_id"])
+            feishu_api.update_state_by_rowId(access_token, spreadsheet_token, sheet_keyword_list, row["row_id"],THIS_REQUEST_TIME)
         start = end + 1
         end = end + 100
         keyword_list = feishu_api.get_key_list_by_range(access_token, spreadsheet_token, sheet_keyword_list, start, end)

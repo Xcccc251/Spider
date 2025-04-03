@@ -101,7 +101,7 @@ def get_key_list_by_range(access_token,spreadsheetToken,sheetId,start,end):
         cur_index += 1
     return keyword_list
 
-def update_state_by_rowId(access_token,spreadsheetToken,sheetId,row_id):
+def update_state_by_rowId(access_token,spreadsheetToken,sheetId,row_id,update_time):
     headers = {
         "Authorization" : f"Bearer {access_token}",
         "Content-Type": "application/json; charset=utf-8"
@@ -113,7 +113,7 @@ def update_state_by_rowId(access_token,spreadsheetToken,sheetId,row_id):
             "values": [
             [
                 "ok",
-                f"{datetime.now().date()}"
+                update_time
             ],
             ]
         }
