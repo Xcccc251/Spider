@@ -1,4 +1,6 @@
 # def update_sheet()
+from datetime import datetime
+
 import requests
 
 APP_ID = "cli_a768ce1d96ba100c"
@@ -44,7 +46,7 @@ def get_up_list_by_range(access_token,spreadsheetToken,sheetId,start,end):
         "Authorization" : f"Bearer {access_token}",
         "Content-Type": "application/json; charset=utf-8"
     }
-    range = f"{sheetId}!A{start}:B{end}"
+    range = f"{sheetId}!A{start}:C{end}"
     response = requests.get(
         f"https://open.feishu.cn/open-apis/sheets/v2/spreadsheets/{spreadsheetToken}/values/{range}",
         headers=headers,
@@ -62,7 +64,8 @@ def get_up_list_by_range(access_token,spreadsheetToken,sheetId,start,end):
         up = {
             "row_id" : cur_index,
             "mid" : str(list[0]),
-            "state" : str(list[1])
+            "state" : str(list[1]),
+            "updated_at": str(list[2])
         }
         up_list.append(up)
         cur_index += 1
@@ -73,7 +76,7 @@ def get_key_list_by_range(access_token,spreadsheetToken,sheetId,start,end):
         "Authorization" : f"Bearer {access_token}",
         "Content-Type": "application/json; charset=utf-8"
     }
-    range = f"{sheetId}!A{start}:B{end}"
+    range = f"{sheetId}!A{start}:C{end}"
     response = requests.get(
         f"https://open.feishu.cn/open-apis/sheets/v2/spreadsheets/{spreadsheetToken}/values/{range}",
         headers=headers,
@@ -91,7 +94,8 @@ def get_key_list_by_range(access_token,spreadsheetToken,sheetId,start,end):
         keyword = {
             "row_id" : cur_index,
             "keyword" : str(list[0]),
-            "state" : str(list[1])
+            "state" : str(list[1]),
+            "updated_at": str(list[2])
         }
         keyword_list.append(keyword)
         cur_index += 1
@@ -102,13 +106,14 @@ def update_state_by_rowId(access_token,spreadsheetToken,sheetId,row_id):
         "Authorization" : f"Bearer {access_token}",
         "Content-Type": "application/json; charset=utf-8"
     }
-    range = f"{sheetId}!B{row_id}:B{row_id}"
+    range = f"{sheetId}!B{row_id}:C{row_id}"
     json = {
         "valueRange":{
             "range": range,
             "values": [
             [
-                "ok"
+                "ok",
+                f"{datetime.now().date()}"
             ],
             ]
         }
