@@ -157,6 +157,7 @@ def fetch_proxy_list():
 
         if response.status_code != 200:
             logger.error(f"获取代理IP失败，状态码: {response.status_code}")
+            logger.error(f"响应内容: {response.text[:200]}")
             return []
 
         # API返回的content-type是text/plain，需要手动解析JSON
@@ -1309,7 +1310,7 @@ def task_up_list():
             insert_bilibili_user_detail(up_detail)
             logger.info(f"Starting to get videos for up {mid}")
             video_details = get_all_videos_by_mid_v2(mid)
-            insert_bilibili_video_details(video_details,up_detail)
+            # insert_bilibili_video_details(video_details,up_detail)
             feishu_api.update_state_by_rowId(access_token,spreadsheet_token,sheet_up_list,row["row_id"])
             time.sleep(3)
         start = end + 1
