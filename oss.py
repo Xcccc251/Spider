@@ -1,17 +1,13 @@
 # oss 上传
 import json
-import tempfile
-import threading
-import uuid
-from datetime import datetime
-import time
+import logging
 import oss2
 import requests
 
 
 endpoint = "oss-cn-shanghai.aliyuncs.com"
 bucket_name = "ad-web-scraper"
-
+logger = logging.getLogger("oss")
 
 class MyOssError(Exception):
     def __init__(self, message):
@@ -65,7 +61,13 @@ def get_token():
         "role": "acs:ram::1493683880260647:role/ad-web-scraper",
         "expiretime": "3600",
     }
-    response = requests.get("https://ad-yunwei-tools.lilith.com/get-sts-token", headers=headers,json=json)
+    response = requests.get("https://ad-yunwei-tools.lilith.com/get-sts-token", headers=headers,json=json,timeout=5)
+    if response.status_code == 200:
+        logger.info("oss获取token成功")
+        logger.info(f"token:{response.json()}")
+    else:
+        logger.error(f"oss获取token失败,状态码:{response.status_code}")
+        logger.error(f"响应内容:{response.json()}")
     return response.json()
 
 def upload_user_response(date,request_id,mid,response):
