@@ -1,0 +1,3 @@
+include:
+  - project: infra/pipeline
+    file: fcv3-cn.yaml
