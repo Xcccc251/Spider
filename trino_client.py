@@ -1,3 +1,5 @@
+from datetime import datetime
+
 from impala.dbapi import connect
 import time
 class Presto(object):
@@ -106,8 +108,139 @@ class Presto(object):
         res_list = self.run_sync(sql, is_fetch, engine_type)
         return res_list
 
+
+
+
+def insert_bilibili_user_detail(up_detail):
+    presto_t = Presto()
+    gender = ""
+    if up_detail["sex"] == "女":
+        gender = "female"
+    elif up_detail["sex"] == "男":
+        gender = "male"
+    else:
+        gender = "unknown"
+
+    sql = f"""
+        INSERT INTO iceberg.dap_dw.koc_creators
+        VALUES
+        ('{str(datetime.now().date())}',
+        'bilibili',
+        '{up_detail["uid"]}',
+        '{up_detail["nick_name"]}',
+        '{up_detail["link"]}',
+        '{up_detail["avatar"]}',
+        '',
+        '',
+        '{up_detail["fans"]}',
+        '',
+        '',
+        '{gender}',
+        '{up_detail["register_date"]}',
+        CURRENT_TIMESTAMP,
+        CURRENT_TIMESTAMP)
+    """
+    presto_t.run_sync(sql, False, 'trino', True)
+
+def insert_bilibili_video_detail(video_detail,up_detail):
+    presto_t = Presto()
+    gender = ""
+    if up_detail["sex"] == "女":
+        gender = "female"
+    elif up_detail["sex"] == "男":
+        gender = "male"
+    else:
+        gender = "unknown"
+
+    sql = f"""
+        INSERT INTO iceberg.dap_dw.koc_posts
+        VALUES
+        (
+        '{str(datetime.now().date())}',
+        'bilibili',
+        '{video_detail["uid"]}',
+        '{video_detail["bvid"]}',
+        '{video_detail["title"]}',
+        '{video_detail["video_link"]}',
+        '{video_detail["view"]}',
+        '{video_detail["like"]}',
+        '{video_detail["share"]}',
+        '{video_detail["reply"]}',
+        '0',
+        '0',
+        '{video_detail["favorite"]}',
+        '{video_detail["coin"]}',
+        '{video_detail["danmaku"]}',
+        '',
+        '',
+        '{up_detail["fans"]}',
+        '',
+        '',
+        '{gender}',
+        '{video_detail["pubdate"]}',
+        CURRENT_TIMESTAMP,
+        CURRENT_TIMESTAMP)
+    """
+    presto_t.run_sync(sql, False, 'trino', True)
+
+
+def insert_bilibili_video_details(video_details,up_detail):
+    presto_t = Presto()
+    gender = ""
+    if up_detail["sex"] == "女":
+        gender = "female"
+    elif up_detail["sex"] == "男":
+        gender = "male"
+    else:
+        gender = "unknown"
+
+    value_list = []
+    for video_detail in video_details:
+        value = f"""
+            (
+            '{str(datetime.now().date())}',
+            'bilibili',
+            '{video_detail["uid"]}',
+            '{video_detail["bvid"]}',
+            '{video_detail["title"]}',
+            '{video_detail["video_link"]}',
+            '{video_detail["view"]}',
+            '{video_detail["like"]}',
+            '{video_detail["share"]}',
+            '{video_detail["reply"]}',
+            '0',
+            '0',
+            '{video_detail["favorite"]}',
+            '{video_detail["coin"]}',
+            '{video_detail["danmaku"]}',
+            '',
+            '',
+            '{up_detail["fans"]}',
+            '',
+            '',
+            '{gender}',
+            '{video_detail["pubdate"]}',
+            CURRENT_TIMESTAMP,
+            CURRENT_TIMESTAMP)
+        """
+        value_list.append(value)
+
+    sql = f"""
+        INSERT INTO iceberg.dap_dw.koc_posts
+        VALUES
+        {",".join(value_list)}
+    
+    """
+    presto_t.run_sync(sql, False, 'trino', True)
+
+
 presto = Presto()
-sql = "select * from dap_iceberg.kafka_to_iceberg.dap_web_activity_lb_f2412199"
-rows = presto.run_sync(sql, True, 'trino', True) # sql 就是执行的 sql 语句
+# sql = "show tables from iceberg.dap_dw"
+sql = "select * from iceberg.dap_dw.koc_creators"
+# sql = "delete from iceberg.dap_dw.koc_creators where media = 'bilibili'"
+
+rows = presto.run_sync(sql, True, 'trino', True)
 for row in rows:
     print(row)
+
+

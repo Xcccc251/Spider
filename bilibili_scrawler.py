@@ -4,7 +4,6 @@ import hashlib
 import logging
 import re
 import uuid
-
 from tqdm import tqdm
 import os
 import queue
@@ -27,6 +26,7 @@ from logging.handlers import TimedRotatingFileHandler
 from openpyxl.reader.excel import load_workbook
 from requests.exceptions import ProxyError, Timeout, SSLError,ConnectionError
 from oss import OSSManager,get_token
+from trino_client import insert_bilibili_user_detail, insert_bilibili_video_details
 
 # 创建日志目录
 LOG_DIR = "./data/bilibili-scrawler/logs"
@@ -630,7 +630,7 @@ def get_top1000_videos_owner_mid_by_keyword_order(keyword,order):
             "name" : video.get("author"),
         }
     authors = list(authors_dict.values())
-    save_authors_by_keyword_order(keyword,order,authors)
+    # save_authors_by_keyword_order(keyword,order,authors)
     return authors
 
 def get_up_detail_by_mid(mid):
@@ -649,7 +649,6 @@ def get_up_detail_by_mid(mid):
         "email" : "",
         "register_date" : get_register_timedate_by_mid(mid),
         "link" : get_up_link_by_mid(mid),
-        "request_id": request_id,
     }
     return up_detail
 
@@ -685,7 +684,7 @@ def get_up_card_data_by_mid(mid,request_id):
                 "data" : response.json(),
                 "created_at" : datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             }
-            save_up_response(mid,res)
+            save_up_response_to_oss(mid,res,request_id)
             return response.json().get("data")
         except ProxyError as e:
             logger.warning(f"Proxy connection failed ({type(e).__name__}): {str(e)}")
@@ -809,6 +808,7 @@ def time_stamp_to_datetime(time_stamp):
     return time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(time_stamp))
 
 def get_video_detail_by_bvid(bvid):
+    request_id = uuid.uuid4()
     data,video_response = get_video_data_by_bvid(bvid)
     if data == {}:
         return {}
@@ -834,7 +834,7 @@ def get_video_detail_by_bvid(bvid):
         "video_response" : video_response,
         "tags_response" : tags_response
     }
-    save_video_response(bvid,response)
+    save_video_response_to_oss(bvid,response,request_id)
     return video_detail
 
 SESSDATA = "e47e5c5a%2C1758012514%2C226c4%2A32CjCgKpONGrwaR3G7XDPoRYhMKB2Jk6uMD-0y1rh50AP8D8y0vJmPGOyi9Gg_0Lt7nxoSVmhJN1RIUWlDS3lIZjVPQnVFNDFoZi1CRlRpU3ZEV01JSk1pZTVxY25DUzQzS3FjUzBlTDNKRm5IY2oxa09RM3l6cVUzY3lhdnhnc0JDSGdNWnQ3SVdnIIEC"
@@ -964,6 +964,12 @@ def save_video_response(bvid,response):
     with open(file_name, "w", encoding="utf-8") as f:
         f.write(json_str)
 
+def save_video_response_to_oss(bvid,response,request_id):
+    with oss_lock:
+        oss_manager.upload_video_response(THIS_REQUEST_TIME,request_id,bvid,response)
+    logger.info("文件保存到:"+f"bilibili/posts/{THIS_REQUEST_TIME}/{request_id}/{bvid}.json")
+
+
 def save_up_response(mid,response):
     json_str = json.dumps(response, indent=4, ensure_ascii=False)
     dir_name = "./data/responses" + "/" + "ups" + "/" + str(datetime.now().date())
@@ -973,15 +979,10 @@ def save_up_response(mid,response):
     with open(file_name, "w", encoding="utf-8") as f:
         f.write(json_str)
 
-
-def save_up_response_to_oss(mid,response):
-    json_str = json.dumps(response, indent=4, ensure_ascii=False)
-    dir_name = "./data/responses" + "/" + "ups" + "/" + str(datetime.now().date())
-    if not os.path.exists(dir_name):
-        os.makedirs(dir_name)
-    file_name = dir_name + "/" + str(mid) + ".json"
-    with open(file_name, "w", encoding="utf-8") as f:
-        f.write(json_str)
+def save_up_response_to_oss(mid,response,request_id):
+    with oss_lock:
+        oss_manager.upload_user_response(THIS_REQUEST_TIME,request_id,mid,response)
+    logger.info("文件保存到:"+f"bilibili/users/{THIS_REQUEST_TIME}/{request_id}/{mid}.json")
 
 
 def save_authors_by_keyword_order(keyword,order,authors):
@@ -1303,10 +1304,10 @@ def task_up_list():
             continue
         logger.info(f"Starting to get up detail,mid:{mid}")
         up_detail = get_up_detail_by_mid(mid)
-        save_up_detail(mid,up_detail)
+        insert_bilibili_user_detail(up_detail)
         logger.info(f"Starting to get videos for up {mid}")
         video_details = get_all_videos_by_mid_v2(mid)
-        save_videos(mid,video_details)
+        insert_bilibili_video_details(video_details,up_detail)
         feishu_api.update_state_by_rowId(access_token,spreadsheet_token,sheet_up_list,row["row_id"])
         time.sleep(3)
 
@@ -1328,29 +1329,35 @@ def task_keyword_list():
             logger.info(f"Keyword {keyword} has been scraped, skipping...")
             continue
         keyword = row["keyword"]
-        authors = get_top100_videos_owner_mid_by_keyword_order(keyword,order_by_views)
+        authors = get_top1000_videos_owner_mid_by_keyword_order(keyword,order_by_views)
+        print(authors)
         for author in authors:
             mid = author["mid"]
             logger.info(f"Starting to get up detail,mid:{mid}")
             up_detail = get_up_detail_by_mid(mid)
-            save_up_detail(mid, up_detail)
+            print(up_detail)
+            insert_bilibili_user_detail(up_detail)
+            # save_up_detail(mid, up_detail)
             logger.info(f"Starting to get videos for up {mid}")
             video_details = get_all_videos_by_mid_v2(mid)
-            save_videos(mid, video_details)
-            time.sleep(3)
+            # save_videos(mid, video_details)
+            print(video_details)
+            time.sleep(2)
         feishu_api.update_state_by_rowId(access_token,spreadsheet_token,sheet_keyword_list,row["row_id"])
 
 
 oss_manager = OSSManager(get_token())
-
-OSS_MANAGER_UPDATE_INTERVAL = 5 * 60
+oss_lock = threading.Lock()
+OSS_MANAGER_UPDATE_INTERVAL = 30 * 60
 
 def update_oss_manager():
+    global oss_manager
     while True:
         time.sleep(OSS_MANAGER_UPDATE_INTERVAL)
         try:
             token = get_token()
-            oss_manager = OSSManager(token)
+            with oss_lock:
+                oss_manager = OSSManager(token)
             logger.info("OSS manager updated")
         except Exception as e:
             logger.error(f"更新OSS manager时出错: {e}")

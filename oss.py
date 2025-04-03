@@ -25,13 +25,8 @@ oss_download_exception = MyOssError("OSS download error")
 class OSSManager:
     def __init__(self, token:dict):
         self.auth = oss2.StsAuth(token["access_key_id"], token["access_key_secret"],token["security_token"])
-    def upload_file(self, endpoint, bucket, file_path, file):
-        bucket = oss2.Bucket(self.auth, endpoint, bucket)
-        result = bucket.put_object(file_path, file)
-        if result.status != 200:
-            raise oss_upload_exception
 
-    def upload_up_response(self,endpoint, bucket_name, date,request_id,mid,response):
+    def upload_user_response(self, date,request_id,mid,response):
         bucket = oss2.Bucket(self.auth, endpoint, bucket_name)
         json_str = json.dumps(response, indent=4, ensure_ascii=False)
         json_bytes = json_str.encode("utf-8")
@@ -40,7 +35,7 @@ class OSSManager:
         if result.status != 200:
             raise oss_upload_exception
 
-    def upload_video_response(self,endpoint, bucket_name, date,request_id,bvid,response):
+    def upload_video_response(self, date,request_id,bvid,response):
         bucket = oss2.Bucket(self.auth, endpoint, bucket_name)
         json_str = json.dumps(response, indent=4, ensure_ascii=False)
         json_bytes = json_str.encode("utf-8")
@@ -83,10 +78,5 @@ def upload_user_response(date,request_id,mid,response):
     print("文件保存到:"+f"bilibili/users/{date}/{request_id}/{mid}.json")
     if result.status != 200:
         raise oss_upload_exception
-
-def upload_up_response(date,request_id,mid,response,oss_manager):
-        oss_manager.upload_up_response(endpoint, bucket_name, date,request_id,mid,response)
-def upload_video_response(date,request_id,bvid,response,oss_manager):
-        oss_manager.upload_video_response(endpoint, bucket_name, date,request_id,bvid,response)
 
 
