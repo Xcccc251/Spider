@@ -151,7 +151,6 @@ def fetch_proxy_list():
         list: 代理IP列表，格式为 [{'ip': '1.2.3.4', 'port': 8080, 'expire': '2025-03-18 12:00:39'}, ...]
     """
     global proxy_list
-
     try:
         logger.info("正在获取代理IP列表...")
         response = requests.get(PROXY_API_URL, params=PROXY_API_PARAMS)
@@ -166,6 +165,7 @@ def fetch_proxy_list():
             if data.get("code") == 200 and "data" in data:
                 proxies = data["data"]
                 logger.info(f"成功获取 {len(proxies)} 个代理IP")
+                logger.info(f"代理IP列表: {proxies}")
 
                 # 更新全局代理列表，线程安全
                 with proxy_lock:
@@ -1293,23 +1293,28 @@ def task_up_list():
     spreadsheet_token = config.get("spreadsheet_token")
     app_id = config.get("app_id")
     app_serect = config.get("app_serect")
-
     access_token = feishu_api.get_aenant_access_token(app_id,app_serect)
-    up_list = feishu_api.get_up_list_by_range(access_token,spreadsheet_token,sheet_up_list,2,100)
-    print(up_list)
-    for row in up_list:
-        mid = row["mid"]
-        if row["state"] == "ok":
-            logger.info(f"Up {mid} has been scraped, skipping...")
-            continue
-        logger.info(f"Starting to get up detail,mid:{mid}")
-        up_detail = get_up_detail_by_mid(mid)
-        insert_bilibili_user_detail(up_detail)
-        logger.info(f"Starting to get videos for up {mid}")
-        video_details = get_all_videos_by_mid_v2(mid)
-        insert_bilibili_video_details(video_details,up_detail)
-        feishu_api.update_state_by_rowId(access_token,spreadsheet_token,sheet_up_list,row["row_id"])
-        time.sleep(3)
+    start = 2
+    end = 100
+    up_list = feishu_api.get_up_list_by_range(access_token,spreadsheet_token,sheet_up_list,start,end)
+    while len(up_list) > 0:
+        print(up_list)
+        for row in up_list:
+            mid = row["mid"]
+            if row["state"] == "ok":
+                logger.info(f"Up {mid} has been scraped, skipping...")
+                continue
+            logger.info(f"Starting to get up detail,mid:{mid}")
+            up_detail = get_up_detail_by_mid(mid)
+            insert_bilibili_user_detail(up_detail)
+            logger.info(f"Starting to get videos for up {mid}")
+            video_details = get_all_videos_by_mid_v2(mid)
+            insert_bilibili_video_details(video_details,up_detail)
+            feishu_api.update_state_by_rowId(access_token,spreadsheet_token,sheet_up_list,row["row_id"])
+            time.sleep(3)
+        start = end + 1
+        end = end + 100
+        up_list = feishu_api.get_up_list_by_range(access_token,spreadsheet_token,sheet_up_list,start, end)
 
 
 
@@ -1321,29 +1326,31 @@ def task_keyword_list():
     app_id = config.get("app_id")
     app_serect = config.get("app_serect")
     access_token = feishu_api.get_aenant_access_token(app_id,app_serect)
-    keyword_list = feishu_api.get_key_list_by_range(access_token,spreadsheet_token,sheet_keyword_list,2,100)
-    print(keyword_list)
-    for row in keyword_list:
-        if row["state"] == "ok":
+    start = 2
+    end = 100
+    keyword_list = feishu_api.get_key_list_by_range(access_token,spreadsheet_token,sheet_keyword_list,start, end)
+    while len(keyword_list) > 0:
+        print(keyword_list)
+        for row in keyword_list:
+            if row["state"] == "ok":
+                keyword = row["keyword"]
+                logger.info(f"Keyword {keyword} has been scraped, skipping...")
+                continue
             keyword = row["keyword"]
-            logger.info(f"Keyword {keyword} has been scraped, skipping...")
-            continue
-        keyword = row["keyword"]
-        authors = get_top1000_videos_owner_mid_by_keyword_order(keyword,order_by_views)
-        print(authors)
-        for author in authors:
-            mid = author["mid"]
-            logger.info(f"Starting to get up detail,mid:{mid}")
-            up_detail = get_up_detail_by_mid(mid)
-            print(up_detail)
-            insert_bilibili_user_detail(up_detail)
-            # save_up_detail(mid, up_detail)
-            logger.info(f"Starting to get videos for up {mid}")
-            video_details = get_all_videos_by_mid_v2(mid)
-            # save_videos(mid, video_details)
-            print(video_details)
-            time.sleep(2)
-        feishu_api.update_state_by_rowId(access_token,spreadsheet_token,sheet_keyword_list,row["row_id"])
+            authors = get_top1000_videos_owner_mid_by_keyword_order(keyword, order_by_views)
+            for author in authors:
+                mid = author["mid"]
+                logger.info(f"Starting to get up detail,mid:{mid}")
+                up_detail = get_up_detail_by_mid(mid)
+                insert_bilibili_user_detail(up_detail)
+                logger.info(f"Starting to get videos for up {mid}")
+                video_details = get_all_videos_by_mid_v2(mid)
+                insert_bilibili_video_details(video_details, up_detail)
+                time.sleep(3)
+            feishu_api.update_state_by_rowId(access_token, spreadsheet_token, sheet_keyword_list, row["row_id"])
+        start = end + 1
+        end = end + 100
+        keyword_list = feishu_api.get_key_list_by_range(access_token, spreadsheet_token, sheet_keyword_list, start, end)
 
 
 oss_manager = OSSManager(get_token())
@@ -1377,6 +1384,7 @@ def main():
 
     task_up_list()
     task_keyword_list()
+
 
 
 if __name__ == "__main__":
