@@ -140,7 +140,7 @@ def insert_bilibili_user_detail(up_detail):
         CURRENT_TIMESTAMP,
         CURRENT_TIMESTAMP)
     """
-    presto_t.run_sync(sql, False, 'trino', True)
+    presto_t.run_sync(sql, False, 'trino')
 
 def insert_bilibili_video_detail(video_detail,up_detail):
     presto_t = Presto()
@@ -181,7 +181,7 @@ def insert_bilibili_video_detail(video_detail,up_detail):
         CURRENT_TIMESTAMP,
         CURRENT_TIMESTAMP)
     """
-    presto_t.run_sync(sql, False, 'trino', True)
+    presto_t.run_sync(sql, False, 'trino')
 
 
 def insert_bilibili_video_details(video_details,up_detail):
@@ -231,7 +231,7 @@ def insert_bilibili_video_details(video_details,up_detail):
         {",".join(value_list)}
     
     """
-    presto_t.run_sync(sql, False, 'trino', True)
+    presto_t.run_sync(sql, False, 'trino')
 
 
 presto = Presto()
@@ -239,7 +239,7 @@ presto = Presto()
 sql = "select * from iceberg.dap_dw.koc_creators"
 # sql = "delete from iceberg.dap_dw.koc_creators where media = 'bilibili'"
 
-rows = presto.run_sync(sql, True, 'trino', True)
+rows = presto.run_sync(sql, True, 'trino')
 for row in rows:
     print(row)
 
