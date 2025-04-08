@@ -1,13 +1,4 @@
-# def update_sheet()
-from datetime import datetime
-
 import requests
-
-APP_ID = "cli_a768ce1d96ba100c"
-APP_SECRET = "ztTyLaRZQ4bpPVuDyzUfefZo5qHDWSZY"
-spreadsheetToken = "PYIasZupyhVFQbtBYsXcHu8mnuf"
-sheet_up_list = "b70bfc"
-sheet_keyword_list = "SyfoVx"
 
 def get_aenant_access_token(app_id,app_secret):
     headers = {
@@ -24,8 +15,6 @@ def get_aenant_access_token(app_id,app_secret):
         timeout=10
     )
     return response.json().get("tenant_access_token")
-
-# def update_row(access_token,spreadsheetToken)
 
 def get_up_list_by_range(access_token,spreadsheetToken,sheetId,start,end):
     '''
