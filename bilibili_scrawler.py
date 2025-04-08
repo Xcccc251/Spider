@@ -22,7 +22,6 @@ import requests
 import json
 import threading
 from logging.handlers import TimedRotatingFileHandler
-
 from openpyxl.reader.excel import load_workbook
 from requests.exceptions import ProxyError, Timeout, SSLError,ConnectionError
 from oss import OSSManager,get_token
@@ -47,7 +46,7 @@ PROXY_API_URL = "http://api.shenlongip.com/ip"
 PROXY_API_PARAMS = {
     "key": "0k84pwav",
     "pattern": "json",
-    "count": 15,
+    "count": 25,
     "need": 1100,
     "mr": 1,
     "protocol": 1,
@@ -365,7 +364,7 @@ def get_all_bvid_list_by_mid_v2(mid):
                 }
                 params = {
                     'mid': mid,
-                    'ps': 30,
+                    'ps': 100,
                     'pn': page,
                     "keywords": "",
                 }
@@ -793,8 +792,12 @@ def get_video_details_by_bvid_list_v2(bvid_list):
     """
     获取指定bvid_list的视频详情
     """
-    with concurrent.futures.ThreadPoolExecutor(max_workers=15) as executor:
-        video_details = list(executor.map(get_video_detail_by_bvid, bvid_list))
+    with concurrent.futures.ThreadPoolExecutor(max_workers=20) as executor:
+        video_details = [
+            detail
+            for detail in executor.map(get_video_detail_by_bvid, bvid_list)
+            if detail != {}
+        ]
     return video_details
 
 def get_video_data_by_bvid(bvid):
@@ -1271,9 +1274,7 @@ def get_video_tag_names_by_bvid(bvid):
                 'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36',
                 'X-UA': 'V=1&PN=WebApp&LANG=zh_CN&VN_CODE=102&LOC=CN&PLT=PC&DS=Android&UID=3a96137e-5959-4314-b75c-720b7a719718&OS=Mac+OS&OSV=10.15.7&DT=PC',
                 'Referer': "https://www.bilibili.com",
-                # 'Origin' : 'https://space.bilibili.com'
             }
-
             params = {
                 "bvid": bvid,
             }
