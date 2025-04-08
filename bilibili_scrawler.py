@@ -2,6 +2,9 @@ import asyncio
 import concurrent.futures
 import hashlib
 import logging
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI
 import re
 import uuid
 from tqdm import tqdm
@@ -1443,6 +1446,34 @@ def main():
 
 
 
-if __name__ == "__main__":
+ISOK = False
+def critical_script():
+    global ISOK
+    ISOK = True
+    print("🚀 脚本开始执行")
     main()
+    print("✅ 脚本执行完成，准备退出进程")
+    os._exit(0)  # 强制退出整个容器（包括 FastAPI）
+
+
+def launch_script():
+    thread = threading.Thread(target=critical_script)
+    thread.daemon = True
+    thread.start()
+
+@asynccontextmanager
+async def lifespan(app: FastAPI):
+    launch_script()
+    yield
+    pass
+
+
+app = FastAPI(lifespan=lifespan)
+@app.get("/health")
+def health():
+    return {"status": "ok","ISOK" : ISOK}
+
+if __name__ == "__main__":
+    import uvicorn
+    uvicorn.run(app, host="0.0.0.0", port=80)
 
