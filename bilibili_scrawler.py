@@ -26,8 +26,7 @@ from logging.handlers import TimedRotatingFileHandler
 from openpyxl.reader.excel import load_workbook
 from requests.exceptions import ProxyError, Timeout, SSLError,ConnectionError
 from oss import OSSManager,get_token
-from trino_client import insert_bilibili_user_detail, insert_bilibili_video_details, upsert_bilibili_video_details, \
-    upsert_bilibili_user_detail
+from trino_client import insert_bilibili_user_detail, insert_bilibili_video_details
 
 # 创建日志目录
 LOG_DIR = "./data/bilibili-scrawler/logs"
