@@ -26,7 +26,8 @@ from logging.handlers import TimedRotatingFileHandler
 from openpyxl.reader.excel import load_workbook
 from requests.exceptions import ProxyError, Timeout, SSLError,ConnectionError
 from oss import OSSManager,get_token
-from trino_client import insert_bilibili_user_detail, insert_bilibili_video_details
+from trino_client import insert_bilibili_user_detail, insert_bilibili_video_details, upsert_bilibili_video_details, \
+    upsert_bilibili_user_detail
 
 # 创建日志目录
 LOG_DIR = "./data/bilibili-scrawler/logs"
@@ -286,7 +287,6 @@ def get_bvid_list_by_mid(mid,ps:int,videos_count:int):
             logger.error("Proxy error, retrying...")
             add_proxy_to_blacklist(proxy["ip"])
 
-
     return bvid_list
 
 def get_all_bvid_list_by_mid(mid):
@@ -468,6 +468,21 @@ def get_register_timedate_by_mid(mid):
     timedate = frist_video_detail.get("pubdate")
     return timedate
 
+
+def get_register_timedate_by_mid_v2(mid):
+    """
+    获取指定mid的注册时间
+    """
+    count = get_videos_count_by_mid(mid)
+    first_video_detail = {}
+    while first_video_detail == {}:
+        bvid = get_video_bvid_by_number_and_mid(mid,count)
+        first_video_detail = get_video_detail_by_bvid(bvid)
+        if first_video_detail == {}:
+            count -= 1
+        else:
+            return first_video_detail.get("pubdate")
+
 def get_register_time_stamp_by_mid(mid):
     """
     获取指定mid的注册时间戳
@@ -476,6 +491,46 @@ def get_register_time_stamp_by_mid(mid):
     frist_video_detail = get_video_detail_by_bvid(bvid)
     time_stamp = frist_video_detail.get("pubdate")
     return time_stamp
+
+
+def get_video_bvid_by_number_and_mid(mid,number):
+    """
+    获取指定mid的第number个视频的bvid
+    """
+    retries = 0
+    max_retries = 3
+    while retries < max_retries:
+        proxy = get_random_proxy()
+        logger.info(f"Using proxy: {proxy}")
+        try:
+            proxy_url = f"http://{proxy['ip']}:{proxy['port']}"
+            proxies = {
+                'http': proxy_url,
+                'https': proxy_url
+            }
+            headers = {
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36",
+                "X-UA": "V=1&PN=WebApp&LANG=zh_CN&VN_CODE=102&LOC=CN&PLT=PC&DS=Android&UID=3a96137e-5959-4314-b75c-720b7a719718&OS=Mac+OS&OSV=10.15.7&DT=PC",
+                "Referer": f"https://space.bilibili.com/{mid}/video",
+            }
+            params = {
+                'mid': mid,
+                'ps': 1,
+                'pn': number,
+                "keywords": "",
+            }
+            response = requests.get("https://api.bilibili.com/x/series/recArchivesByKeywords", headers=headers,
+                                    params=params, proxies=proxies)
+            logger.info(f"Response status code: {response.status_code}")
+
+            archives = response.json().get("data").get("archives", [])
+
+            return archives[0].get("bvid")
+        except requests.exceptions.ProxyError:
+            logger.error("Proxy error, retrying...")
+            add_proxy_to_blacklist(proxy["ip"])
+            retries += 1
+
 
 def get_first_video_bvid_by_mid(mid):
     """
@@ -648,7 +703,7 @@ def get_up_detail_by_mid(mid):
         "fans" : data.get("card").get("fans"),
         "mcn" : "",
         "email" : "",
-        "register_date" : get_register_timedate_by_mid(mid),
+        "register_date" : get_register_timedate_by_mid_v2(mid),
         "link" : get_up_link_by_mid(mid),
     }
     return up_detail
