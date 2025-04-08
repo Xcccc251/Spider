@@ -1,5 +1,4 @@
 from datetime import datetime
-
 from impala.dbapi import connect
 import time
 class Presto(object):
@@ -109,8 +108,6 @@ class Presto(object):
         return res_list
 
 
-
-
 def insert_bilibili_user_detail(up_detail):
     presto_t = Presto()
     gender = ""
@@ -137,8 +134,8 @@ def insert_bilibili_user_detail(up_detail):
         '',
         '{gender}',
         '{up_detail["register_date"]}',
-        CURRENT_TIMESTAMP,
-        CURRENT_TIMESTAMP)
+        DATE_TRUNC('second',CURRENT_TIMESTAMP),
+        DATE_TRUNC('second',CURRENT_TIMESTAMP))
     """
     presto_t.run_sync(sql, False, 'trino')
 
@@ -178,8 +175,8 @@ def insert_bilibili_video_detail(video_detail,up_detail):
         '',
         '{gender}',
         '{video_detail["pubdate"]}',
-        CURRENT_TIMESTAMP,
-        CURRENT_TIMESTAMP)
+        DATE_TRUNC('second',CURRENT_TIMESTAMP),
+        DATE_TRUNC('second',CURRENT_TIMESTAMP))
     """
     presto_t.run_sync(sql, False, 'trino')
 
@@ -220,8 +217,8 @@ def insert_bilibili_video_details(video_details,up_detail):
             '',
             '{gender}',
             '{video_detail["pubdate"]}',
-            CURRENT_TIMESTAMP,
-            CURRENT_TIMESTAMP)
+            DATE_TRUNC('second',CURRENT_TIMESTAMP),
+            DATE_TRUNC('second',CURRENT_TIMESTAMP))
         """
         value_list.append(value)
 
@@ -229,18 +226,21 @@ def insert_bilibili_video_details(video_details,up_detail):
         INSERT INTO iceberg.dap_dw.koc_posts
         VALUES
         {",".join(value_list)}
-    
     """
     presto_t.run_sync(sql, False, 'trino')
 
 
-presto = Presto()
-# sql = "show tables from iceberg.dap_dw"
-sql = "select * from iceberg.dap_dw.koc_creators"
-# sql = "delete from iceberg.dap_dw.koc_creators where media = 'bilibili'"
+def main():
+    presto = Presto()
+    # sql = "show tables from iceberg.dap_dw"
+    # sql = "show tables from iceberg.dap_dw"
+    # sql = "delete from iceberg.dap_dw.koc_creators where media = 'bilibili'"
+    sql = "select * from iceberg.dap_dw.koc_creators"
+    rows = presto.run_sync(sql, True, 'trino')
+    for row in rows:
+        print(row)
 
-rows = presto.run_sync(sql, True, 'trino')
-for row in rows:
-    print(row)
+if __name__ == '__main__':
+    main()
 
 
