@@ -3,9 +3,10 @@ import concurrent.futures
 import hashlib
 import logging
 from contextlib import asynccontextmanager
-
-from fastapi import FastAPI
+from fastapi import FastAPI, APIRouter, Depends
 import re
+from base.cache import get_redis
+from base.decorator import lock_fn
 import uuid
 from tqdm import tqdm
 import os
@@ -1451,7 +1452,7 @@ def critical_script():
     global ISOK
     ISOK = True
     print("🚀 脚本开始执行")
-    main()
+    time.sleep(60)
     print("✅ 脚本执行完成，准备退出进程")
     os._exit(0)  # 强制退出整个容器（包括 FastAPI）
 
@@ -1461,17 +1462,31 @@ def launch_script():
     thread.daemon = True
     thread.start()
 
+router = APIRouter()
+
+@router.post("/invoke")
+@lock_fn(redis_client=get_redis(), get_lock_key=lambda: "cron:send_prize_by_recharge", lock_timeout=5 * 60, nowait=True)
+async def invoke_api():
+    now = time.perf_counter()
+    print("🚀 脚本开始执行")
+    try:
+        main()
+        print(f"✅ 脚本执行完成，耗时：{time.perf_counter() - now}秒")
+    except Exception as e:
+        print(f"❌ 脚本执行失败，耗时：{time.perf_counter() - now}秒，错误信息：{e}")
+
+@router.get("/health")
+def health():
+    return {"status": "ok","ISOK" : THIS_REQUEST_TIME}
+
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    launch_script()
+    print("Starting FastAPI application...")
     yield
-    pass
-
+    print("FastAPI application closed.")
 
 app = FastAPI(lifespan=lifespan)
-@app.get("/health")
-def health():
-    return {"status": "ok","ISOK" : ISOK}
+app.include_router(router,tags=["CG-F2503003-cron"])
 
 if __name__ == "__main__":
     import uvicorn

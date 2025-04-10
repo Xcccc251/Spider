@@ -7,6 +7,12 @@ spreadsheet_token: 'PYIasZupyhVFQbtBYsXcHu8mnuf'
 sheet_up_list: 'b70bfc'
 sheet_keyword_list: 'SyfoVx'
 
+redis:
+  host: '127.0.0.1'
+  port: 6379
+  password: ''
+  db: 0
+
 oss:
   endpoint: 'oss-cn-beijing.aliyuncs.com'
   bucket_name: 'ad-web-scrape'

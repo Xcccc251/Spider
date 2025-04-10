@@ -141,6 +141,7 @@ def insert_bilibili_user_detail(up_detail):
 
 
 
+
 def insert_bilibili_video_detail(video_detail,up_detail):
     presto_t = Presto()
     gender = ""
