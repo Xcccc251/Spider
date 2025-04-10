@@ -1465,7 +1465,7 @@ def launch_script():
 router = APIRouter()
 
 @router.post("/invoke")
-@lock_fn(redis_client=get_redis(), get_lock_key=lambda: "cron:send_prize_by_recharge", lock_timeout=5 * 60, nowait=True)
+@lock_fn(redis_client=get_redis(), get_lock_key=lambda: "scrawler:bilibili_scrawler", lock_timeout=5 * 60, nowait=True)
 async def invoke_api():
     now = time.perf_counter()
     print("🚀 脚本开始执行")

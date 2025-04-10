@@ -8,9 +8,9 @@ sheet_up_list: 'b70bfc'
 sheet_keyword_list: 'SyfoVx'
 
 redis:
-  host: '127.0.0.1'
+  host: 'r-uf6enx961qi77htlrc.redis.rds.aliyuncs.com'
   port: 6379
-  password: ''
+  password: 'gGKR5XMPs'
   db: 0
 
 oss:
