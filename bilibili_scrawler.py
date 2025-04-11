@@ -5,6 +5,9 @@ import logging
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, APIRouter, Depends
 import re
+
+from requests import delete
+
 from base.cache import get_redis, RedisLock
 from base.decorator import lock_fn
 import uuid
@@ -29,7 +32,7 @@ from logging.handlers import TimedRotatingFileHandler
 from openpyxl.reader.excel import load_workbook
 from requests.exceptions import ProxyError, Timeout, SSLError,ConnectionError
 from oss import OSSManager,get_token
-from redis_util import set_proxies, get_proxies, get_lock, release_lock
+from redis_util import set_proxies, get_proxies, get_lock, release_lock, delete_lock
 from trino_client import insert_bilibili_user_detail, insert_bilibili_video_details
 
 # 创建日志目录
@@ -1494,6 +1497,7 @@ def health():
 
 @asynccontextmanager
 async def lifespan(app: FastAPI):
+    delete_lock("lock:scrawler:bilibili_scrawler")
     print("Starting FastAPI application...")
     yield
     print("FastAPI application closed.")
