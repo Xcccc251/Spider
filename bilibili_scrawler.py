@@ -5,7 +5,7 @@ import logging
 from contextlib import asynccontextmanager
 from fastapi import FastAPI, APIRouter, Depends
 import re
-from base.cache import get_redis
+from base.cache import get_redis, RedisLock
 from base.decorator import lock_fn
 import uuid
 from tqdm import tqdm
@@ -29,7 +29,7 @@ from logging.handlers import TimedRotatingFileHandler
 from openpyxl.reader.excel import load_workbook
 from requests.exceptions import ProxyError, Timeout, SSLError,ConnectionError
 from oss import OSSManager,get_token
-from redis_util import set_proxies, get_proxies
+from redis_util import set_proxies, get_proxies, get_lock, release_lock
 from trino_client import insert_bilibili_user_detail, insert_bilibili_video_details
 
 # 创建日志目录
@@ -148,6 +148,7 @@ def get_videos_filename(mid):
 
 ALL_PROXY_IP = []
 
+
 def fetch_proxy_list():
     """
     从API获取代理IP列表
@@ -155,7 +156,16 @@ def fetch_proxy_list():
     Returns:
         list: 代理IP列表，格式为 [{'ip': '1.2.3.4', 'port': 8080, 'expire': '2025-03-18 12:00:39'}, ...]
     """
-    global proxy_list
+
+    logger.info("正在获取IP代理锁...")
+    ok,id = get_lock("bilibili_scrawler:proxy_list")
+
+    if ok == False:
+        logger.error("获取IP代理锁失败")
+        return []
+
+    logger.info("获取IP代理锁成功")
+
     try:
         logger.info("正在获取代理IP列表...")
         response = requests.get(PROXY_API_URL, params=PROXY_API_PARAMS)
@@ -171,13 +181,10 @@ def fetch_proxy_list():
             if data.get("code") == 200 and "data" in data:
                 proxies = data["data"]
                 ALL_PROXY_IP.append(proxies)
-
                 logger.info(f"成功获取 {len(proxies)} 个代理IP")
                 logger.info(f"代理IP列表: {proxies}")
-                # 更新全局代理列表，线程安全
-                with proxy_lock:
-                    proxy_list = proxies
-                    set_proxies(proxies)
+                # 更新全局代理列表
+                set_proxies(proxies)
 
                 return proxies
             else:
@@ -189,6 +196,8 @@ def fetch_proxy_list():
     except Exception as e:
         logger.error(f"获取代理IP时出错: {e}")
         return []
+    finally:
+        release_lock("bilibili_scrawler:proxy_list",id)
 
 STOP_EVENT = threading.Event()
 
@@ -202,47 +211,28 @@ def update_proxy_periodically():
         if STOP_EVENT.is_set():
             break
         try:
-            new_proxies = fetch_proxy_list()
+            new_proxies =  fetch_proxy_list()
             logger.info(f"代理列表已更新，当前黑名单中有 {len(proxy_blacklist)} 个代理IP")
         except Exception as e:
             logger.error(f"更新代理列表时出错: {e}")
     logger.info("代理更新线程已停止")
 
 
-def get_random_proxy_v2():
-    """
-    从代理列表中获取一个随机代理，排除黑名单中的代理
-
-    Returns:
-        dict: 包含ip和port的代理信息，如果没有可用代理则返回None
-    """
-    with proxy_lock:
-        if not proxy_list:
-            return None
-
-        # 过滤掉黑名单中的代理
-        available_proxies = [p for p in proxy_list if p['ip'] not in proxy_blacklist]
-
-        if not available_proxies:
-            logger.warning("所有代理都在黑名单中，尝试使用任意代理")
-            return random.choice(proxy_list)  # 无可用代理时，仍使用随机代理
-
-        return random.choice(available_proxies)
-
 def get_random_proxy():
+    proxies = get_proxies()
 
-    with proxy_lock:
-        proxies = get_proxies()
-        if not proxies:
-            return None
-        # 过滤掉黑名单中的代理
-        available_proxies = [p for p in proxies if p['ip'] not in proxy_blacklist]
+    if not proxies:
+        logger.info("缓存未找到IP池，尝试更新 ...")
+        fetch_proxy_list()
+    proxies = get_proxies()
+    # 过滤掉黑名单中的代理
+    available_proxies = [p for p in proxies if p['ip'] not in proxy_blacklist]
 
-        if not available_proxies:
-            logger.warning("所有代理都在黑名单中，尝试使用任意代理")
-            return random.choice(proxies)  # 无可用代理时，仍使用随机代理
+    if not available_proxies:
+        logger.warning("所有代理都在黑名单中，尝试使用任意代理")
+        return random.choice(proxies)  # 无可用代理时，仍使用随机代理
 
-        return random.choice(available_proxies)
+    return random.choice(available_proxies)
 
 
 
@@ -1459,23 +1449,12 @@ def update_oss_manager():
 
 THIS_REQUEST_TIME = str(datetime.now().date()) + "-" +str(int(time.time()))
 def main():
-    # 初始化代理IP列表
-    # fetch_proxy_list()
-
-    # # 启动后台线程，定期更新代理IP
-    # proxy_update_thread = threading.Thread(target=update_proxy_periodically, daemon=True)
-    # proxy_update_thread.start()
-
     # 启动后台线程，定期更新oss
     oss_manager_update_thread = threading.Thread(target=update_oss_manager, daemon=True)
     oss_manager_update_thread.start()
 
-    # task_up_list()
-    # task_keyword_list()
-
-    STOP_EVENT.set()
-    # proxy_update_thread.join()
-    oss_manager_update_thread.join()
+    task_up_list()
+    task_keyword_list()
 
     logger.info(f"ALL_PROXY:{ALL_PROXY_IP}")
 
