@@ -29,6 +29,7 @@ from logging.handlers import TimedRotatingFileHandler
 from openpyxl.reader.excel import load_workbook
 from requests.exceptions import ProxyError, Timeout, SSLError,ConnectionError
 from oss import OSSManager,get_token
+from redis_util import set_proxies, get_proxies
 from trino_client import insert_bilibili_user_detail, insert_bilibili_video_details
 
 # 创建日志目录
@@ -50,7 +51,7 @@ PROXY_API_URL = "http://api.shenlongip.com/ip"
 PROXY_API_PARAMS = {
     "key": "0k84pwav",
     "pattern": "json",
-    "count": 15,
+    "count": 20,
     "need": 1100,
     "mr": 1,
     "protocol": 1,
@@ -170,12 +171,13 @@ def fetch_proxy_list():
             if data.get("code") == 200 and "data" in data:
                 proxies = data["data"]
                 ALL_PROXY_IP.append(proxies)
+
                 logger.info(f"成功获取 {len(proxies)} 个代理IP")
                 logger.info(f"代理IP列表: {proxies}")
-
                 # 更新全局代理列表，线程安全
                 with proxy_lock:
                     proxy_list = proxies
+                    set_proxies(proxies)
 
                 return proxies
             else:
@@ -207,7 +209,7 @@ def update_proxy_periodically():
     logger.info("代理更新线程已停止")
 
 
-def get_random_proxy():
+def get_random_proxy_v2():
     """
     从代理列表中获取一个随机代理，排除黑名单中的代理
 
@@ -226,6 +228,22 @@ def get_random_proxy():
             return random.choice(proxy_list)  # 无可用代理时，仍使用随机代理
 
         return random.choice(available_proxies)
+
+def get_random_proxy():
+
+    with proxy_lock:
+        proxies = get_proxies()
+        if not proxies:
+            return None
+        # 过滤掉黑名单中的代理
+        available_proxies = [p for p in proxies if p['ip'] not in proxy_blacklist]
+
+        if not available_proxies:
+            logger.warning("所有代理都在黑名单中，尝试使用任意代理")
+            return random.choice(proxies)  # 无可用代理时，仍使用随机代理
+
+        return random.choice(available_proxies)
+
 
 
 def add_proxy_to_blacklist(ip):
@@ -1422,7 +1440,7 @@ def task_keyword_list():
 
 oss_manager = OSSManager(get_token())
 oss_lock = threading.Lock()
-OSS_MANAGER_UPDATE_INTERVAL = 30 * 60
+OSS_MANAGER_UPDATE_INTERVAL = 5 * 60
 
 def update_oss_manager():
     global oss_manager
@@ -1443,6 +1461,8 @@ THIS_REQUEST_TIME = str(datetime.now().date()) + "-" +str(int(time.time()))
 def main():
     # 初始化代理IP列表
     fetch_proxy_list()
+
+    get_random_proxy_v2()
 
     # 启动后台线程，定期更新代理IP
     proxy_update_thread = threading.Thread(target=update_proxy_periodically, daemon=True)
