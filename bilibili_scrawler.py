@@ -1460,23 +1460,21 @@ def update_oss_manager():
 THIS_REQUEST_TIME = str(datetime.now().date()) + "-" +str(int(time.time()))
 def main():
     # 初始化代理IP列表
-    fetch_proxy_list()
+    # fetch_proxy_list()
 
-    get_random_proxy_v2()
-
-    # 启动后台线程，定期更新代理IP
-    proxy_update_thread = threading.Thread(target=update_proxy_periodically, daemon=True)
-    proxy_update_thread.start()
+    # # 启动后台线程，定期更新代理IP
+    # proxy_update_thread = threading.Thread(target=update_proxy_periodically, daemon=True)
+    # proxy_update_thread.start()
 
     # 启动后台线程，定期更新oss
     oss_manager_update_thread = threading.Thread(target=update_oss_manager, daemon=True)
     oss_manager_update_thread.start()
 
-    task_up_list()
-    task_keyword_list()
+    # task_up_list()
+    # task_keyword_list()
 
     STOP_EVENT.set()
-    proxy_update_thread.join()
+    # proxy_update_thread.join()
     oss_manager_update_thread.join()
 
     logger.info(f"ALL_PROXY:{ALL_PROXY_IP}")
@@ -1501,7 +1499,7 @@ def launch_script():
 router = APIRouter()
 
 @router.post("/invoke")
-@lock_fn(redis_client=get_redis(), get_lock_key=lambda: "scrawler:bilibili_scrawler", lock_timeout=5 * 60, nowait=True)
+@lock_fn(redis_client=get_redis(), get_lock_key=lambda: "scrawler:bilibili_scrawler", lock_timeout=2* 60 * 60, nowait=True)
 async def invoke_api():
     now = time.perf_counter()
     print("🚀 脚本开始执行")
