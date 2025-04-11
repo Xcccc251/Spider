@@ -50,13 +50,13 @@ PROXY_API_URL = "http://api.shenlongip.com/ip"
 PROXY_API_PARAMS = {
     "key": "0k84pwav",
     "pattern": "json",
-    "count": 25,
+    "count": 15,
     "need": 1100,
     "mr": 1,
     "protocol": 1,
     "sign": "8c816d4b41a00af3450de7f30064ccad"
 }
-PROXY_UPDATE_INTERVAL = 5 * 60  # 5分钟更新一次
+PROXY_UPDATE_INTERVAL = 5 * 60
 
 VIDEO_RESPONSE_TIME_SUM = 0.0
 TAG_RESPONSE_TIME_SUM = 0.0
@@ -145,6 +145,7 @@ def get_videos_filename(mid):
     """
     return COMMENTS_FILE_TEMPLATE.format(mid)
 
+ALL_PROXY_IP = []
 
 def fetch_proxy_list():
     """
@@ -168,6 +169,7 @@ def fetch_proxy_list():
             data = json.loads(response.text)
             if data.get("code") == 200 and "data" in data:
                 proxies = data["data"]
+                ALL_PROXY_IP.append(proxies)
                 logger.info(f"成功获取 {len(proxies)} 个代理IP")
                 logger.info(f"代理IP列表: {proxies}")
 
@@ -186,18 +188,23 @@ def fetch_proxy_list():
         logger.error(f"获取代理IP时出错: {e}")
         return []
 
+STOP_EVENT = threading.Event()
+
 def update_proxy_periodically():
     """
     定期更新代理IP列表的后台线程函数
     """
-    while True:
+    while not STOP_EVENT.is_set():
         # 首次启动后，等待设定的间隔时间再更新
         time.sleep(PROXY_UPDATE_INTERVAL)
+        if STOP_EVENT.is_set():
+            break
         try:
             new_proxies = fetch_proxy_list()
             logger.info(f"代理列表已更新，当前黑名单中有 {len(proxy_blacklist)} 个代理IP")
         except Exception as e:
             logger.error(f"更新代理列表时出错: {e}")
+    logger.info("代理更新线程已停止")
 
 
 def get_random_proxy():
@@ -1419,8 +1426,10 @@ OSS_MANAGER_UPDATE_INTERVAL = 30 * 60
 
 def update_oss_manager():
     global oss_manager
-    while True:
+    while not STOP_EVENT.is_set():
         time.sleep(OSS_MANAGER_UPDATE_INTERVAL)
+        if STOP_EVENT.is_set():
+            break
         try:
             token = get_token()
             with oss_lock:
@@ -1428,6 +1437,7 @@ def update_oss_manager():
             logger.info("OSS manager updated")
         except Exception as e:
             logger.error(f"更新OSS manager时出错: {e}")
+    logger.info("OSS manager update thread stopped")
 
 THIS_REQUEST_TIME = str(datetime.now().date()) + "-" +str(int(time.time()))
 def main():
@@ -1444,6 +1454,12 @@ def main():
 
     task_up_list()
     task_keyword_list()
+
+    STOP_EVENT.set()
+    proxy_update_thread.join()
+    oss_manager_update_thread.join()
+
+    logger.info(f"ALL_PROXY:{ALL_PROXY_IP}")
 
 
 
