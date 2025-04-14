@@ -1,4 +1,8 @@
+from datetime import datetime
+
 import requests
+import yaml
+
 
 def get_aenant_access_token(app_id,app_secret):
     headers = {
@@ -113,3 +117,162 @@ def update_state_by_rowId(access_token,spreadsheetToken,sheetId,row_id,update_ti
         json=json,
         timeout=10
     )
+
+def is_valid_datetime_format(input_str) -> bool:
+    """检查字符串是否为 '%Y-%m-%d %H:%M:%S' 格式的合法时间"""
+    try:
+        # 尝试按指定格式解析字符串
+        datetime.strptime(input_str, "%Y-%m-%d %H:%M:%S")
+        return True
+    except:
+        # 解析失败则返回False
+        return False
+
+
+def get_keyword_list_by_range_v2(access_token,spreadsheetToken,sheetId,start,end):
+    headers = {
+        "Authorization": f"Bearer {access_token}",
+        "Content-Type": "application/json; charset=utf-8"
+    }
+    max_col_index = get_max_col_index(access_token,spreadsheetToken,sheetId)
+    range = f"{sheetId}!A{start}:{max_col_index}{end}"
+    response = requests.get(
+        f"https://open.feishu.cn/open-apis/sheets/v2/spreadsheets/{spreadsheetToken}/values/{range}",
+        headers=headers,
+        # params=params,
+        timeout=10
+    )
+    lists = response.json().get("data").get("valueRange").get("values")
+    keyword_list = []
+    cur_index = start
+    for list in lists:
+        if list[0] == None:
+            cur_index += 1
+            continue
+        if list[0] == "":
+            cur_index += 1
+            continue
+        if is_valid_datetime_format(list[3]):
+            cur_index += 1
+            continue
+        keyword = {
+            "row_id": cur_index,
+            "keyword": str(list[0]),
+            "update_time": str(list[3])
+        }
+        keyword_list.append(keyword)
+        cur_index += 1
+
+    return keyword_list
+
+
+def get_max_col_index(access_token,spreadsheetToken,sheetId):
+    headers = {
+        "Authorization": f"Bearer {access_token}",
+        "Content-Type": "application/json; charset=utf-8"
+    }
+    range = f"{sheetId}!A1:K1"
+    response = requests.get(
+        f"https://open.feishu.cn/open-apis/sheets/v2/spreadsheets/{spreadsheetToken}/values/{range}",
+        headers=headers,
+        # params=params,
+        timeout=10
+    )
+    lists = response.json().get("data").get("valueRange").get("values")
+    col_N = 'A'
+    for col in lists[0]:
+        if col == None:
+            break
+        if col == "":
+            break
+
+        col_N = chr(ord(col_N) + 1)
+
+    return chr(ord(col_N) - 1)
+
+def update_time_by_rowId(access_token,spreadsheetToken,sheetId,row_id,update_time):
+    headers = {
+        "Authorization" : f"Bearer {access_token}",
+        "Content-Type": "application/json; charset=utf-8"
+    }
+    update_time_col_index = get_col(access_token,spreadsheetToken,sheetId,"update_time")
+    range = f"{sheetId}!{update_time_col_index}{row_id}:{update_time_col_index}{row_id}"
+    json = {
+        "valueRange":{
+            "range": range,
+            "values": [
+            [
+                update_time
+            ],
+            ]
+        }
+    }
+    requests.put(
+        f"https://open.feishu.cn/open-apis/sheets/v2/spreadsheets/{spreadsheetToken}/values",
+        headers=headers,
+        json=json,
+        timeout=10
+    )
+
+
+def get_col(access_token,spreadsheetToken,sheetId,col_name):
+    headers = {
+        "Authorization": f"Bearer {access_token}",
+        "Content-Type": "application/json; charset=utf-8"
+    }
+    range = f"{sheetId}!A1:K1"
+    response = requests.get(
+        f"https://open.feishu.cn/open-apis/sheets/v2/spreadsheets/{spreadsheetToken}/values/{range}",
+        headers=headers,
+        # params=params,
+        timeout=10
+    )
+    lists = response.json().get("data").get("valueRange").get("values")
+    # col_list = []
+    col_N = 'A'
+    for col in lists[0]:
+        if col == None:
+            continue
+        if col == "":
+            continue
+        # item = {
+        #     "col_name" : col,
+        #     "col_index" : col_N
+        # }
+        if col == col_name:
+            return col_N
+        col_N = chr(ord(col_N) + 1)
+        # col_list.append(item)
+    return None
+
+
+def load_config():
+    """
+    从YAML配置文件加载配置
+
+    Returns:
+        dict: 配置字典
+    """
+    try:
+        with open('config.yaml', 'r', encoding='utf-8') as f:
+            config = yaml.safe_load(f)
+        return config
+    except Exception as e:
+        # 直接退出程序
+        import sys
+        sys.exit(1)
+
+config = load_config()
+
+
+def main():
+    sheet_keyword_list_v2 = config.get("sheet_keyword_list_v2")
+    spreadsheet_token = config.get("spreadsheet_token")
+    app_id = config.get("app_id")
+    app_serect = config.get("app_serect")
+    access_token = get_aenant_access_token(app_id, app_serect)
+    # print(get_max_col_index(access_token, spreadsheet_token, sheet_keyword_list_v2))
+    print(get_keyword_list_by_range_v2(access_token, spreadsheet_token, sheet_keyword_list_v2, 2, 100))
+
+if __name__ == "__main__":
+    main()

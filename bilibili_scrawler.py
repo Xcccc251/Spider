@@ -33,7 +33,7 @@ from openpyxl.reader.excel import load_workbook
 from requests.exceptions import ProxyError, Timeout, SSLError,ConnectionError
 from oss import OSSManager,get_token
 from redis_util import set_proxies, get_proxies, get_lock, release_lock, delete_lock
-from trino_client import insert_bilibili_user_detail, insert_bilibili_video_details
+from trino_client import insert_bilibili_user_detail, insert_bilibili_video_details, insert_bilibili_video_details_v2
 
 # 创建日志目录
 LOG_DIR = "./data/bilibili-scrawler/logs"
@@ -54,7 +54,7 @@ PROXY_API_URL = "http://api.shenlongip.com/ip"
 PROXY_API_PARAMS = {
     "key": "0k84pwav",
     "pattern": "json",
-    "count": 20,
+    "count": 15,
     "need": 1100,
     "mr": 1,
     "protocol": 1,
@@ -165,6 +165,7 @@ def fetch_proxy_list():
 
     if ok == False:
         logger.error("获取IP代理锁失败")
+        time.sleep(5)
         return []
 
     logger.info("获取IP代理锁成功")
@@ -199,8 +200,8 @@ def fetch_proxy_list():
     except Exception as e:
         logger.error(f"获取代理IP时出错: {e}")
         return []
-    finally:
-        release_lock("bilibili_scrawler:proxy_list",id)
+    # finally:
+    #     release_lock("bilibili_scrawler:proxy_list",id)
 
 STOP_EVENT = threading.Event()
 
@@ -231,9 +232,12 @@ def get_random_proxy():
     # 过滤掉黑名单中的代理
     available_proxies = [p for p in proxies if p['ip'] not in proxy_blacklist]
 
-    if not available_proxies:
-        logger.warning("所有代理都在黑名单中，尝试使用任意代理")
-        return random.choice(proxies)  # 无可用代理时，仍使用随机代理
+    if len(available_proxies) == 0:
+        fetch_proxy_list()
+
+    proxies = get_proxies()
+    # 过滤掉黑名单中的代理
+    available_proxies = [p for p in proxies if p['ip'] not in proxy_blacklist]
 
     return random.choice(available_proxies)
 
@@ -633,6 +637,7 @@ def get_videos_by_keyword_page_order(keyword,page,order):
                 return []
 
             logger.warning(f"Non-200 status code: {response.status_code}")
+            # logger.warning(f"Response content: {response.json()}")
             return []
 
         except (ProxyError, ConnectionError, Timeout, SSLError) as e:
@@ -679,10 +684,6 @@ def get_top100_videos_by_keyword_order(keyword,order):
     for page in range(1,7):
         videos.extend(get_videos_by_keyword_page_order(keyword,page,order))
 
-    json_str = json.dumps(videos, indent=4, ensure_ascii=False)
-    file_name = f"videos_{keyword}_{order}.json"
-    with open(file_name, "w", encoding="utf-8") as f:
-        f.write(json_str)
     return videos
 
 def get_top100_videos_owner_mid_by_keyword_order(keyword,order):
@@ -846,7 +847,7 @@ def get_video_data_by_bvid(bvid):
             response = requests.get("https://api.bilibili.com/x/web-interface/view", headers=headers, params=params,proxies=proxies
                                         )
 
-            logger.info(f"Response status code: {response.status_code}")
+            # logger.info(f"Response status code: {response.status_code}")
             res = {}
 
             # 处理响应数据异常
@@ -1303,7 +1304,7 @@ def get_video_tag_names_by_bvid(bvid):
             response = requests.get("https://api.bilibili.com/x/tag/archive/tags", headers=headers,
                                         params=params,proxies=proxies )
 
-            logger.info(f"Response status code: {response.status_code}")
+            # logger.info(f"Response status code: {response.status_code}")
 
             # 处理响应数据异常
             if response.status_code == 200:
@@ -1387,7 +1388,7 @@ def task_up_list():
             insert_bilibili_user_detail(up_detail)
             logger.info(f"Starting to get videos for up {mid}")
             video_details = get_all_videos_by_mid_v2(mid)
-            insert_bilibili_video_details(video_details,up_detail)
+            insert_bilibili_video_details_v2(video_details,up_detail)
             feishu_api.update_state_by_rowId(access_token,spreadsheet_token,sheet_up_list,row["row_id"],THIS_REQUEST_TIME)
             time.sleep(3)
         start = end + 1
@@ -1431,6 +1432,36 @@ def task_keyword_list():
         keyword_list = feishu_api.get_key_list_by_range(access_token, spreadsheet_token, sheet_keyword_list, start, end)
 
 
+def task_keyword_list_v2():
+    sheet_keyword_list = config.get("sheet_keyword_list_v2")
+    spreadsheet_token = config.get("spreadsheet_token")
+    app_id = config.get("app_id")
+    app_serect = config.get("app_serect")
+    access_token = feishu_api.get_aenant_access_token(app_id,app_serect)
+    start = 2
+    end = 100
+    keyword_list = feishu_api.get_keyword_list_by_range_v2(access_token, spreadsheet_token, sheet_keyword_list, start, end)
+    while len(keyword_list) > 0:
+        print(keyword_list)
+        for row in keyword_list:
+            keyword = row["keyword"]
+            authors = get_top100_videos_owner_mid_by_keyword_order(keyword, order_by_views)
+            print(authors)
+            for author in authors:
+                mid = author["mid"]
+                logger.info(f"Starting to get up detail,mid:{mid}")
+                up_detail = get_up_detail_by_mid(mid)
+                insert_bilibili_user_detail(up_detail)
+                logger.info(f"Starting to get videos for up {mid}")
+                video_details = get_all_videos_by_mid_v2(mid)
+                insert_bilibili_video_details_v2(video_details, up_detail)
+                time.sleep(3)
+            feishu_api.update_time_by_rowId(access_token, spreadsheet_token, sheet_keyword_list, row["row_id"],THIS_UPDATE_TIME)
+        start = end + 1
+        end = end + 100
+        keyword_list = feishu_api.get_key_list_by_range(access_token, spreadsheet_token, sheet_keyword_list, start, end)
+
+
 oss_manager = OSSManager(get_token())
 oss_lock = threading.Lock()
 OSS_MANAGER_UPDATE_INTERVAL = 5 * 60
@@ -1451,13 +1482,15 @@ def update_oss_manager():
     logger.info("OSS manager update thread stopped")
 
 THIS_REQUEST_TIME = str(datetime.now().date()) + "-" +str(int(time.time()))
+
+THIS_UPDATE_TIME = str(datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
 def main():
     # 启动后台线程，定期更新oss
     oss_manager_update_thread = threading.Thread(target=update_oss_manager, daemon=True)
     oss_manager_update_thread.start()
 
-    task_up_list()
-    task_keyword_list()
+    # task_up_list()
+    task_keyword_list_v2()
 
     logger.info(f"ALL_PROXY:{ALL_PROXY_IP}")
 

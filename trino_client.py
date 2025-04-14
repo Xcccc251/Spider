@@ -233,12 +233,67 @@ def insert_bilibili_video_details(video_details,up_detail):
     presto_t.run_sync(sql, False, 'trino')
 
 
+def insert_bilibili_video_details_v2(video_details, up_detail):
+    presto_t = Presto()
+    gender = ""
+    if up_detail["sex"] == "女":
+        gender = "female"
+    elif up_detail["sex"] == "男":
+        gender = "male"
+    else:
+        gender = "unknown"
+
+    value_list = []
+    batch_size = 150  # 每批插入150条
+    total_videos = len(video_details)
+
+    for i, video_detail in enumerate(video_details, 1):
+        value = f"""
+            (
+            '{str(datetime.now().date())}',
+            'bilibili',
+            '{video_detail["uid"]}',
+            '{video_detail["bvid"]}',
+            '{video_detail["title"]}',
+            '{video_detail["video_link"]}',
+            '{video_detail["view"]}',
+            '{video_detail["like"]}',
+            '{video_detail["share"]}',
+            '{video_detail["reply"]}',
+            '0',
+            '0',
+            '{video_detail["favorite"]}',
+            '{video_detail["coin"]}',
+            '{video_detail["danmaku"]}',
+            '',
+            '',
+            '{up_detail["fans"]}',
+            '',
+            '',
+            '{gender}',
+            '{video_detail["pubdate"]}',
+            DATE_TRUNC('second',CURRENT_TIMESTAMP),
+            DATE_TRUNC('second',CURRENT_TIMESTAMP))
+        """
+        value_list.append(value)
+
+        # 每200条或最后一批时执行插入
+        if i % batch_size == 0 or i == total_videos:
+            sql = f"""
+                INSERT INTO iceberg.dap_dw.koc_posts
+                VALUES
+                {",".join(value_list)}
+            """
+            presto_t.run_sync(sql, False, 'trino')
+            value_list = []  # 清空当前批次
+
+
 def main():
     presto = Presto()
     # sql = "show tables from iceberg.dap_dw"
     # sql = "show tables from iceberg.dap_dw"
     # sql = "delete from iceberg.dap_dw.koc_creators where media = 'bilibili'"
-    sql = "select * from iceberg.dap_dw.koc_posts"
+    sql = "select * from iceberg.dap_dw.koc_posts where creator_id = '23233707'"
     rows = presto.run_sync(sql, True, 'trino')
     for row in rows:
         print(row)
