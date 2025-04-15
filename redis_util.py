@@ -44,9 +44,9 @@ def get_proxies():
         proxies.append(json.loads(item))
     return proxies
 
-def get_lock(lock_key, lock_timeout=10, acquire_timeout=3, nowait=True):
+def get_lock(lock_key, lock_timeout=10):
     identifier = uuid.uuid4()
-    if redis_client.set(lock_key, str(identifier), nx=True, px=lock_timeout):
+    if redis_client.set(lock_key, str(identifier), nx=True, ex=lock_timeout):
         return True, str(identifier)
     return False,""
 
@@ -62,3 +62,4 @@ def release_lock(lock_key: str, identifier: str) -> bool:
 
 def delete_lock(lock_key):
     redis_client.delete(lock_key)
+
