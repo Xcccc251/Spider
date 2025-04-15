@@ -3,14 +3,21 @@ scraping:
 
 app_id: 'cli_a768ce1d96ba100c'
 app_serect: 'ztTyLaRZQ4bpPVuDyzUfefZo5qHDWSZY'
+#spreadsheet_token: 'Aqzlw2TWki4P0LkZcLgcwylynrh'
+#sheet_up_list: '3fd0be'
+#sheet_keyword_list: 'y1QigL'
+
+
 spreadsheet_token: 'PYIasZupyhVFQbtBYsXcHu8mnuf'
 sheet_up_list: 'b70bfc'
 sheet_keyword_list: 'SyfoVx'
+sheet_keyword_list_v2: 'N41O6F'
+
 
 redis:
-  host: 'r-uf6enx961qi77htlrc.redis.rds.aliyuncs.com'
+  host: '127.0.0.1'
   port: 6379
-  password: 'gGKR5XMPs'
+  password: ''
   db: 0
 
 oss:
