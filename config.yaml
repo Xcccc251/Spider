@@ -3,21 +3,25 @@ scraping:
 
 app_id: 'cli_a768ce1d96ba100c'
 app_serect: 'ztTyLaRZQ4bpPVuDyzUfefZo5qHDWSZY'
-#spreadsheet_token: 'Aqzlw2TWki4P0LkZcLgcwylynrh'
-#sheet_up_list: '3fd0be'
-#sheet_keyword_list: 'y1QigL'
+node_token: 'Aqzlw2TWki4P0LkZcLgcwylynrh'
+sheet_up_list: 'y1QigL'
+sheet_keyword_list: '3fd0be'
 
+#app_id_v2: 'cli_a77741ba7c7e900b'
+#app_serect_v2: '0RPybwkvnOXAutn9pPtW9gBzn4OJcRDX'
+#node_token_v2: 'MzfBwn3tmi2snaktqFocholnnDg'
+#sheet_keyword_list_v2: '23957f'
 
-spreadsheet_token: 'PYIasZupyhVFQbtBYsXcHu8mnuf'
-sheet_up_list: 'b70bfc'
-sheet_keyword_list: 'SyfoVx'
-sheet_keyword_list_v2: 'N41O6F'
+#spreadsheet_token: 'PYIasZupyhVFQbtBYsXcHu8mnuf'
+#sheet_up_list: 'b70bfc'
+#sheet_keyword_list: 'SyfoVx'
+#sheet_keyword_list_v2: 'N41O6F'
 
 
 redis:
-  host: '127.0.0.1'
+  host: 'r-uf6enx961qi77htlrc.redis.rds.aliyuncs.com'
   port: 6379
-  password: ''
+  password: 'gGKR5XMPs'
   db: 0
 
 oss:

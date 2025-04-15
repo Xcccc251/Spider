@@ -31,6 +31,8 @@ import threading
 from logging.handlers import TimedRotatingFileHandler
 from openpyxl.reader.excel import load_workbook
 from requests.exceptions import ProxyError, Timeout, SSLError,ConnectionError
+
+from feishu_api import get_app_token
 from oss import OSSManager,get_token
 from redis_util import set_proxies, get_proxies, get_lock, release_lock, delete_lock
 from trino_client import insert_bilibili_user_detail, insert_bilibili_video_details, insert_bilibili_video_details_v2
@@ -1433,20 +1435,20 @@ def task_keyword_list():
 
 
 def task_keyword_list_v2():
-    sheet_keyword_list = config.get("sheet_keyword_list_v2")
-    spreadsheet_token = config.get("spreadsheet_token")
+    sheet_keyword_list = config.get("sheet_keyword_list")
+    node_token = config.get("node_token")
     app_id = config.get("app_id")
     app_serect = config.get("app_serect")
     access_token = feishu_api.get_aenant_access_token(app_id,app_serect)
+    app_token = get_app_token(access_token, node_token)
     start = 2
     end = 100
-    keyword_list = feishu_api.get_keyword_list_by_range_v2(access_token, spreadsheet_token, sheet_keyword_list, start, end)
+    keyword_list = feishu_api.get_keyword_list_by_range_v2(access_token, app_token, sheet_keyword_list, start, end)
     while len(keyword_list) > 0:
         print(keyword_list)
         for row in keyword_list:
             keyword = row["keyword"]
             authors = get_top100_videos_owner_mid_by_keyword_order(keyword, order_by_views)
-            print(authors)
             for author in authors:
                 mid = author["mid"]
                 logger.info(f"Starting to get up detail,mid:{mid}")
@@ -1456,10 +1458,10 @@ def task_keyword_list_v2():
                 video_details = get_all_videos_by_mid_v2(mid)
                 insert_bilibili_video_details_v2(video_details, up_detail)
                 time.sleep(3)
-            feishu_api.update_time_by_rowId(access_token, spreadsheet_token, sheet_keyword_list, row["row_id"],THIS_UPDATE_TIME)
+            feishu_api.update_time_by_rowId(access_token, app_token, sheet_keyword_list, row["row_id"],THIS_UPDATE_TIME)
         start = end + 1
         end = end + 100
-        keyword_list = feishu_api.get_key_list_by_range(access_token, spreadsheet_token, sheet_keyword_list, start, end)
+        keyword_list = feishu_api.get_key_list_by_range(access_token, app_token, sheet_keyword_list, start, end)
 
 
 oss_manager = OSSManager(get_token())

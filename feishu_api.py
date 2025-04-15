@@ -245,6 +245,24 @@ def get_col(access_token,spreadsheetToken,sheetId,col_name):
         # col_list.append(item)
     return None
 
+def get_app_token(access_token,node_token):
+    headers = {
+        "Authorization": f"Bearer {access_token}",
+        "Content-Type": "application/json; charset=utf-8"
+    }
+    params = {
+        "token": node_token
+    }
+    response = requests.get(
+        f"https://open.feishu.cn/open-apis/wiki/v2/spaces/get_node",
+        headers=headers,
+        params=params,
+        timeout=10
+    )
+    return response.json().get("data").get("node").get("obj_token")
+
+
+
 
 def load_config():
     """
@@ -266,13 +284,14 @@ config = load_config()
 
 
 def main():
-    sheet_keyword_list_v2 = config.get("sheet_keyword_list_v2")
-    spreadsheet_token = config.get("spreadsheet_token")
+
     app_id = config.get("app_id")
     app_serect = config.get("app_serect")
+    sheet_keyword_list = config.get("sheet_keyword_list")
     access_token = get_aenant_access_token(app_id, app_serect)
-    # print(get_max_col_index(access_token, spreadsheet_token, sheet_keyword_list_v2))
-    print(get_keyword_list_by_range_v2(access_token, spreadsheet_token, sheet_keyword_list_v2, 2, 100))
+    node_token = config.get("node_token")
+    app_token = get_app_token(access_token,node_token)
+    print(get_keyword_list_by_range_v2(access_token,app_token,sheet_keyword_list,2,100))
 
 if __name__ == "__main__":
     main()
