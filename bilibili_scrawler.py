@@ -1500,9 +1500,9 @@ def main():
     oss_manager_update_thread.start()
 
     # task_up_list()
-    # task_keyword_list_v2()
+    task_keyword_list_v2()
 
-    get_up_detail_by_mid("18026414")
+    # get_up_detail_by_mid("18026414")
     logger.info(f"ALL_PROXY:{ALL_PROXY_IP}")
 
 
