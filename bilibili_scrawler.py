@@ -683,7 +683,7 @@ def get_top1000_videos_by_keyword_order_v2(keyword, order):
 
 def get_top100_videos_by_keyword_order(keyword,order):
     videos = []
-    for page in range(1,7):
+    for page in range(1,2):
         videos.extend(get_videos_by_keyword_page_order(keyword,page,order))
 
     return videos
@@ -895,12 +895,11 @@ def get_video_detail_by_bvid(bvid):
     data,video_response = get_video_data_by_bvid(bvid)
     if data == {}:
         return {}
-    tags,tags_response = get_video_tag_names_by_bvid(bvid)
+    # tags,tags_response = get_video_tag_names_by_bvid(bvid)
     video_detail = {
         "bvid" : bvid,
         "title" : data.get("title"),
         "pubdate" : time_stamp_to_datetime(data.get("pubdate")),
-        "tags" : tags,
         "duration" : data.get("duration"),
         "view" : data.get("stat").get("view"),
         "like" : data.get("stat").get("like"),
@@ -915,7 +914,7 @@ def get_video_detail_by_bvid(bvid):
     }
     response = {
         "video_response" : video_response,
-        "tags_response" : tags_response
+        # "tags_response" : tags_response
     }
     save_video_response_to_oss(bvid,response,request_id)
     return video_detail
@@ -1449,6 +1448,7 @@ def task_keyword_list_v2():
         for row in keyword_list:
             keyword = row["keyword"]
             authors = get_top100_videos_owner_mid_by_keyword_order(keyword, order_by_views)
+            print(authors)
             for author in authors:
                 mid = author["mid"]
                 logger.info(f"Starting to get up detail,mid:{mid}")
