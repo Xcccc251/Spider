@@ -500,9 +500,14 @@ def get_register_timedate_by_mid_v2(mid):
     获取指定mid的注册时间
     """
     count = get_videos_count_by_mid(mid)
+
     first_video_detail = {}
     while first_video_detail == {}:
+        logger.info(f"count:{count}")
         bvid = get_video_bvid_by_number_and_mid(mid,count)
+        if bvid == "":
+            count -= 1
+            continue
         first_video_detail = get_video_detail_by_bvid(bvid)
         if first_video_detail == {}:
             count -= 1
@@ -550,8 +555,11 @@ def get_video_bvid_by_number_and_mid(mid,number):
             logger.info(f"Response status code: {response.status_code}")
 
             archives = response.json().get("data").get("archives", [])
+            print(response.json())
 
-            return archives[0].get("bvid")
+            if len(archives) > 0:
+                return archives[0].get("bvid")
+            return ""
         except requests.exceptions.ProxyError:
             logger.error("Proxy error, retrying...")
             add_proxy_to_blacklist(proxy["ip"])
@@ -1492,8 +1500,9 @@ def main():
     oss_manager_update_thread.start()
 
     # task_up_list()
-    task_keyword_list_v2()
+    # task_keyword_list_v2()
 
+    get_up_detail_by_mid("18026414")
     logger.info(f"ALL_PROXY:{ALL_PROXY_IP}")
 
 
