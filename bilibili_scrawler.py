@@ -691,7 +691,7 @@ def get_top1000_videos_by_keyword_order_v2(keyword, order):
 
 def get_top100_videos_by_keyword_order(keyword,order):
     videos = []
-    for page in range(1,2):
+    for page in range(1,6):
         videos.extend(get_videos_by_keyword_page_order(keyword,page,order))
 
     return videos
@@ -1503,6 +1503,7 @@ def main():
     task_keyword_list_v2()
 
     # get_up_detail_by_mid("18026414")
+    # get_all_videos_by_mid_v2("18026414")
     logger.info(f"ALL_PROXY:{ALL_PROXY_IP}")
 
 
