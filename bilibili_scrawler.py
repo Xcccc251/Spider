@@ -610,10 +610,8 @@ order_by_danmaku = 'dm'
 def get_videos_by_keyword_page_order(keyword,page,order):
     retries = 0
     max_retries = 3
-    while retries < max_retries:
+    while True:
         proxy = get_random_proxy()
-        logger.info(f"Attempt {retries + 1}/{max_retries} with proxy: {proxy}")
-
         try:
             proxy_url = f"http://{proxy['ip']}:{proxy['port']}"
             proxies = {'http': proxy_url, 'https': proxy_url}
@@ -647,8 +645,8 @@ def get_videos_by_keyword_page_order(keyword,page,order):
                 return []
 
             logger.warning(f"Non-200 status code: {response.status_code}")
-            # logger.warning(f"Response content: {response.json()}")
-            return []
+            retries += 1
+            time.sleep(1)
 
         except (ProxyError, ConnectionError, Timeout, SSLError) as e:
             logger.warning(f"Proxy connection failed ({type(e).__name__}): {str(e)}")
@@ -1544,6 +1542,9 @@ def main():
     oss_manager_update_thread.start()
     # task_up_list()
     task_keyword_list_v2()
+    # authors = get_top100_videos_owner_mid_by_keyword_order("无畏契约", order_by_views)
+    # print(authors)
+    # print(len(authors))
 
     # get_up_detail_by_mid("18026414")
     # get_all_videos_by_mid_v2("18026414")
