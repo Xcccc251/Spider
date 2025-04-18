@@ -34,11 +34,12 @@ class Presto(object):
         }
         if is_farlight:
             config['host'] = 'bbx.farlightgames.com'
-        # 建立连接
         conn = connect(**config)
         cursor = conn.cursor()
+        # 建立连接
         # 异步执行sql
         # print(f"Execute sql:{sql}")
+
         try:
             cursor.execute(sql)
             # 拉取结果
@@ -54,6 +55,7 @@ class Presto(object):
         finally:
             cursor.close()
             conn.close()
+
     def run_async(self, sql, is_fetch, engine_type, is_farlight=False):
         """
         异步请求,可获取执行中间的状态信息
@@ -277,7 +279,7 @@ def insert_bilibili_video_details_v2(video_details, up_detail):
         """
         value_list.append(value)
 
-        # 每200条或最后一批时执行插入
+        # 每150条或最后一批时执行插入
         if i % batch_size == 0 or i == total_videos:
             sql = f"""
                 INSERT INTO iceberg.dap_dw.koc_posts
@@ -288,12 +290,13 @@ def insert_bilibili_video_details_v2(video_details, up_detail):
             value_list = []  # 清空当前批次
 
 
+
 def main():
     presto = Presto()
     # sql = "show tables from iceberg.dap_dw"
     # sql = "show tables from iceberg.dap_dw"
     # sql = "delete from iceberg.dap_dw.koc_creators where media = 'bilibili'"
-    sql = "select * from iceberg.dap_dw.koc_posts where creator_id = '23233707'"
+    sql = "select * from iceberg.dap_dw.koc_posts where creator_id = '615747292'"
     rows = presto.run_sync(sql, True, 'trino')
     for row in rows:
         print(row)

@@ -34,7 +34,7 @@ from requests.exceptions import ProxyError, Timeout, SSLError,ConnectionError
 
 from feishu_api import get_app_token
 from oss import OSSManager,get_token
-from redis_util import set_proxies, get_proxies, get_lock, release_lock, delete_lock
+from redis_util import set_proxies, get_proxies, get_lock, release_lock, delete_lock, get_trino_lock
 from trino_client import insert_bilibili_user_detail, insert_bilibili_video_details, insert_bilibili_video_details_v2
 
 # 创建日志目录
@@ -699,12 +699,21 @@ def get_top100_videos_by_keyword_order(keyword,order):
 def get_top100_videos_owner_mid_by_keyword_order(keyword,order):
     videos = get_top100_videos_by_keyword_order(keyword,order)
     authors_dict = {}
+    i = 1
     for video in videos:
+        if video == {} or video == None:
+            continue
+        if video.get("mid") == None:
+            continue
+        if video.get("author") == None:
+            continue
         mid = video.get("mid")
         authors_dict[mid] = {
+            "index": i,
             "mid" : video.get("mid"),
             "name" : video.get("author"),
         }
+        i += 1
     return list(authors_dict.values())
 
 def get_top1000_videos_owner_mid_by_keyword_order(keyword,order):
@@ -825,7 +834,7 @@ def get_video_details_by_bvid_list_v2(bvid_list):
     """
     获取指定bvid_list的视频详情
     """
-    with concurrent.futures.ThreadPoolExecutor(max_workers=22) as executor:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=30) as executor:
         video_details = [
             detail
             for detail in executor.map(get_video_detail_by_bvid, bvid_list)
@@ -903,13 +912,23 @@ def get_video_detail_by_bvid(bvid):
     data,video_response = get_video_data_by_bvid(bvid)
     if data == {}:
         return {}
-    # tags,tags_response = get_video_tag_names_by_bvid(bvid)
+    # if data == None:
+    #     return {}
+    #
+    # if data.get("title") == None:
+    #     return {}
+    # if data.get("stat") == None:
+    #     return {}
+    # if data.get("pubdate") == None:
+    #     return {}
+    # if data.get("duration") == None:
+    #     return {}
     video_detail = {
         "bvid" : bvid,
         "title" : data.get("title"),
         "pubdate" : time_stamp_to_datetime(data.get("pubdate")),
         "duration" : data.get("duration"),
-        "view" : data.get("stat").get("view"),
+        "view" :  data.get("stat").get("view"),
         "like" : data.get("stat").get("like"),
         "danmaku" : data.get("stat").get("danmaku"),
         "reply" : data.get("stat").get("reply"),
@@ -922,7 +941,6 @@ def get_video_detail_by_bvid(bvid):
     }
     response = {
         "video_response" : video_response,
-        # "tags_response" : tags_response
     }
     save_video_response_to_oss(bvid,response,request_id)
     return video_detail
@@ -1455,21 +1473,47 @@ def task_keyword_list_v2():
         print(keyword_list)
         for row in keyword_list:
             keyword = row["keyword"]
+            logger.info(f"正在查询: {keyword}")
             authors = get_top100_videos_owner_mid_by_keyword_order(keyword, order_by_views)
+            logger.info(f"需要查询 {len(authors)} 个作者")
             print(authors)
+            # with concurrent.futures.ThreadPoolExecutor(max_workers=10) as executor:
+            #     futures = [executor.submit(task_author, author["mid"],author["index"],len(authors)) for author in authors]
+            #     for future in concurrent.futures.as_completed(futures):
+            #         try:
+            #             future.result()  # 获取结果（此处仅用于触发异常检查）
+            #         except Exception as e:
+            #             logger.error(f"Thread task failed: {str(e)}")
             for author in authors:
                 mid = author["mid"]
                 logger.info(f"Starting to get up detail,mid:{mid}")
                 up_detail = get_up_detail_by_mid(mid)
+                logger.info("用户信息查询完毕，上传数据库......")
                 insert_bilibili_user_detail(up_detail)
                 logger.info(f"Starting to get videos for up {mid}")
                 video_details = get_all_videos_by_mid_v2(mid)
+                logger.info("视频列表查询完毕，上传数据库......")
                 insert_bilibili_video_details_v2(video_details, up_detail)
                 time.sleep(3)
+            logger.info(f"Keyword : {keyword} Done.")
             feishu_api.update_time_by_rowId(access_token, app_token, sheet_keyword_list, row["row_id"],THIS_UPDATE_TIME)
         start = end + 1
         end = end + 100
         keyword_list = feishu_api.get_key_list_by_range(access_token, app_token, sheet_keyword_list, start, end)
+
+def task_author(mid,index,sum):
+    logger.info(f"Author : 正在查询第{index}个作者...... {index}/{sum}")
+    logger.info(f"Starting to get up detail,mid:{mid}")
+    up_detail = get_up_detail_by_mid(mid)
+    ok, identifier = get_trino_lock("lock:trino")
+    insert_bilibili_user_detail(up_detail)
+    release_lock("lock:trino",identifier)
+    logger.info(f"Starting to get videos for up {mid}")
+    video_details = get_all_videos_by_mid_v2(mid)
+    ok, identifier = get_trino_lock("lock:trino")
+    insert_bilibili_video_details_v2(video_details, up_detail)
+    release_lock("lock:trino", identifier)
+
 
 
 oss_manager = OSSManager(get_token())
@@ -1498,7 +1542,6 @@ def main():
     # 启动后台线程，定期更新oss
     oss_manager_update_thread = threading.Thread(target=update_oss_manager, daemon=True)
     oss_manager_update_thread.start()
-
     # task_up_list()
     task_keyword_list_v2()
 

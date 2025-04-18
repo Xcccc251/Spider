@@ -1,5 +1,6 @@
 import json
 import uuid
+import time
 
 import redis
 import yaml
@@ -62,4 +63,15 @@ def release_lock(lock_key: str, identifier: str) -> bool:
 
 def delete_lock(lock_key):
     redis_client.delete(lock_key)
+
+def get_trino_lock(lock_key, lock_timeout=10):
+    identifier = uuid.uuid4()
+    while True:
+        if redis_client.set(lock_key, str(identifier), nx=True, ex=lock_timeout):
+            print("获取trino锁成功")
+            return True, str(identifier)
+        print("获取trino锁失败，正在重试...")
+        time.sleep(1)
+
+
 

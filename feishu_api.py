@@ -221,29 +221,34 @@ def get_col(access_token,spreadsheetToken,sheetId,col_name):
         "Content-Type": "application/json; charset=utf-8"
     }
     range = f"{sheetId}!A1:K1"
-    response = requests.get(
-        f"https://open.feishu.cn/open-apis/sheets/v2/spreadsheets/{spreadsheetToken}/values/{range}",
-        headers=headers,
-        # params=params,
-        timeout=10
-    )
-    lists = response.json().get("data").get("valueRange").get("values")
-    # col_list = []
-    col_N = 'A'
-    for col in lists[0]:
-        if col == None:
+    while True:
+        try:
+            response = requests.get(
+                f"https://open.feishu.cn/open-apis/sheets/v2/spreadsheets/{spreadsheetToken}/values/{range}",
+                headers=headers,
+                # params=params,
+                timeout=10
+            )
+            lists = response.json().get("data").get("valueRange").get("values")
+            # col_list = []
+            col_N = 'A'
+            for col in lists[0]:
+                if col == None:
+                    continue
+                if col == "":
+                    continue
+                # item = {
+                #     "col_name" : col,
+                #     "col_index" : col_N
+                # }
+                if col == col_name:
+                    return col_N
+                col_N = chr(ord(col_N) + 1)
+                # col_list.append(item)
+            return None
+        except Exception as e:
+            print(e)
             continue
-        if col == "":
-            continue
-        # item = {
-        #     "col_name" : col,
-        #     "col_index" : col_N
-        # }
-        if col == col_name:
-            return col_N
-        col_N = chr(ord(col_N) + 1)
-        # col_list.append(item)
-    return None
 
 def get_app_token(access_token,node_token):
     headers = {
@@ -291,7 +296,8 @@ def main():
     access_token = get_aenant_access_token(app_id, app_serect)
     node_token = config.get("node_token")
     app_token = get_app_token(access_token,node_token)
-    print(get_keyword_list_by_range_v2(access_token,app_token,sheet_keyword_list,2,100))
+    print(get_col(access_token,app_token,sheet_keyword_list,"update_time"))
+    # print(get_keyword_list_by_range_v2(access_token,app_token,sheet_keyword_list,2,100))
 
 if __name__ == "__main__":
     main()
