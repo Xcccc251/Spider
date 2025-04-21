@@ -230,18 +230,19 @@ def get_random_proxy():
     if not proxies:
         logger.info("缓存未找到IP池，尝试更新 ...")
         fetch_proxy_list()
-    proxies = get_proxies()
+        proxies = get_proxies()
+
     # 过滤掉黑名单中的代理
     available_proxies = [p for p in proxies if p['ip'] not in proxy_blacklist]
 
     if len(available_proxies) == 0:
+        logger.info("IP池无可用IP，尝试更新 ...")
         fetch_proxy_list()
-
-    proxies = get_proxies()
-    # 过滤掉黑名单中的代理
-    available_proxies = [p for p in proxies if p['ip'] not in proxy_blacklist]
+        proxies = get_proxies()
+        return random.choice(proxies)
 
     return random.choice(available_proxies)
+
 
 
 
