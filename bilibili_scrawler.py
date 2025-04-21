@@ -954,7 +954,7 @@ def get_video_detail_by_bvid(bvid):
     response = {
         "video_response" : video_response,
     }
-    save_video_response_to_oss(bvid,response,request_id)
+    # save_video_response_to_oss(bvid,response,request_id)
     return video_detail
 
 SESSDATA = "e47e5c5a%2C1758012514%2C226c4%2A32CjCgKpONGrwaR3G7XDPoRYhMKB2Jk6uMD-0y1rh50AP8D8y0vJmPGOyi9Gg_0Lt7nxoSVmhJN1RIUWlDS3lIZjVPQnVFNDFoZi1CRlRpU3ZEV01JSk1pZTVxY25DUzQzS3FjUzBlTDNKRm5IY2oxa09RM3l6cVUzY3lhdnhnc0JDSGdNWnQ3SVdnIIEC"
@@ -1569,5 +1569,5 @@ app.include_router(router,tags=["CG-F2503003-cron"])
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run(app, host="0.0.0.0", port=80)
+    uvicorn.run(app, host="0.0.0.0", port=90)
 
