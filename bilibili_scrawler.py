@@ -849,7 +849,7 @@ def get_video_details_by_bvid_list_v2(bvid_list):
     """
     获取指定bvid_list的视频详情
     """
-    with concurrent.futures.ThreadPoolExecutor(max_workers=60) as executor:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=70) as executor:
         video_details = [
             detail
             for detail in executor.map(get_video_detail_by_bvid, bvid_list)
