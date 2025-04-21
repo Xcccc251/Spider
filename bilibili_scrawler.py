@@ -35,7 +35,8 @@ from requests.exceptions import ProxyError, Timeout, SSLError,ConnectionError
 from feishu_api import get_app_token
 from oss import OSSManager,get_token
 from redis_util import set_proxies, get_proxies, get_lock, release_lock, delete_lock, get_trino_lock
-from trino_client import insert_bilibili_user_detail, insert_bilibili_video_details, insert_bilibili_video_details_v2
+from trino_client import insert_bilibili_user_detail, insert_bilibili_video_details, insert_bilibili_video_details_v2, \
+    insert_bilibili_user_detail_v2
 
 # 创建日志目录
 LOG_DIR = "./data/bilibili-scrawler/logs"
@@ -424,7 +425,7 @@ def get_all_bvid_list_by_mid_v2(mid):
                 page_queue.put(next_page)
                 logger.debug(f"Added page {next_page} to queue")
 
-            except requests.exceptions.ProxyError:
+            except (ProxyError, ConnectionError, Timeout, SSLError) as e:
                 logger.error(f"Proxy error on page {page}, retrying...")
                 add_proxy_to_blacklist(proxy["ip"])
                 page_queue.put(page)  # 重新放入队列等待重试
@@ -475,10 +476,16 @@ def get_videos_count_by_mid(mid):
             logger.info(f"Response status code: {response.status_code}")
 
             return response.json().get("data").get("page").get("total")
-        except requests.exceptions.ProxyError:
-            logger.error("Proxy error, retrying...")
+
+        except (ProxyError, ConnectionError, Timeout, SSLError) as e:
+            logger.warning(f"Proxy connection failed ({type(e).__name__}): {str(e)}")
             add_proxy_to_blacklist(proxy["ip"])
             retries += 1
+            time.sleep(1)  # 失败后等待1秒再重试
+
+        except Exception as e:
+            logger.error(f"Unexpected error: {str(e)}", exc_info=True)
+            break
 
 
 def get_up_link_by_mid(mid):
@@ -557,14 +564,21 @@ def get_video_bvid_by_number_and_mid(mid,number):
 
             archives = response.json().get("data").get("archives", [])
             print(response.json())
+            response.close()
 
             if len(archives) > 0:
                 return archives[0].get("bvid")
             return ""
-        except requests.exceptions.ProxyError:
-            logger.error("Proxy error, retrying...")
+
+        except (ProxyError, ConnectionError, Timeout, SSLError) as e:
+            logger.warning(f"Proxy connection failed ({type(e).__name__}): {str(e)}")
             add_proxy_to_blacklist(proxy["ip"])
             retries += 1
+            time.sleep(1)  # 失败后等待1秒再重试
+
+        except Exception as e:
+            logger.error(f"Unexpected error: {str(e)}", exc_info=True)
+            break
 
 
 def get_first_video_bvid_by_mid(mid):
@@ -781,11 +795,13 @@ def get_up_card_data_by_mid(mid,request_id):
             }
             save_up_response_to_oss(mid,res,request_id)
             return response.json().get("data")
-        except ProxyError as e:
+
+        except (ProxyError, ConnectionError, Timeout, SSLError) as e:
             logger.warning(f"Proxy connection failed ({type(e).__name__}): {str(e)}")
-            retires += 1
             add_proxy_to_blacklist(proxy["ip"])
+            retires += 1
             time.sleep(1)  # 失败后等待1秒再重试
+
         except Exception as e:
             logger.error(f"Unexpected error: {str(e)}", exc_info=True)
             break
@@ -833,7 +849,7 @@ def get_video_details_by_bvid_list_v2(bvid_list):
     """
     获取指定bvid_list的视频详情
     """
-    with concurrent.futures.ThreadPoolExecutor(max_workers=30) as executor:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=60) as executor:
         video_details = [
             detail
             for detail in executor.map(get_video_detail_by_bvid, bvid_list)
@@ -864,8 +880,6 @@ def get_video_data_by_bvid(bvid):
 
             response = requests.get("https://api.bilibili.com/x/web-interface/view", headers=headers, params=params,proxies=proxies
                                         )
-
-            # logger.info(f"Response status code: {response.status_code}")
             res = {}
 
             # 处理响应数据异常
@@ -911,17 +925,16 @@ def get_video_detail_by_bvid(bvid):
     data,video_response = get_video_data_by_bvid(bvid)
     if data == {}:
         return {}
-    # if data == None:
-    #     return {}
-    #
-    # if data.get("title") == None:
-    #     return {}
-    # if data.get("stat") == None:
-    #     return {}
-    # if data.get("pubdate") == None:
-    #     return {}
-    # if data.get("duration") == None:
-    #     return {}
+    if data is None:
+        return {}
+    if data.get("title") is None:
+        return {}
+    if data.get("stat") is None:
+        return {}
+    if data.get("pubdate") is None:
+        return {}
+    if data.get("duration") is None:
+        return {}
     video_detail = {
         "bvid" : bvid,
         "title" : data.get("title"),
@@ -1422,42 +1435,6 @@ def task_up_list():
         up_list = feishu_api.get_up_list_by_range(access_token,spreadsheet_token,sheet_up_list,start, end)
 
 
-
-
-
-def task_keyword_list():
-    sheet_keyword_list = config.get("sheet_keyword_list")
-    spreadsheet_token = config.get("spreadsheet_token")
-    app_id = config.get("app_id")
-    app_serect = config.get("app_serect")
-    access_token = feishu_api.get_aenant_access_token(app_id,app_serect)
-    start = 2
-    end = 100
-    keyword_list = feishu_api.get_key_list_by_range(access_token,spreadsheet_token,sheet_keyword_list,start, end)
-    while len(keyword_list) > 0:
-        print(keyword_list)
-        for row in keyword_list:
-            if row["state"] == "ok":
-                keyword = row["keyword"]
-                logger.info(f"Keyword {keyword} has been scraped, skipping...")
-                continue
-            keyword = row["keyword"]
-            authors = get_top1000_videos_owner_mid_by_keyword_order(keyword, order_by_views)
-            for author in authors:
-                mid = author["mid"]
-                logger.info(f"Starting to get up detail,mid:{mid}")
-                up_detail = get_up_detail_by_mid(mid)
-                insert_bilibili_user_detail(up_detail)
-                logger.info(f"Starting to get videos for up {mid}")
-                video_details = get_all_videos_by_mid_v2(mid)
-                insert_bilibili_video_details(video_details, up_detail)
-                time.sleep(3)
-            feishu_api.update_state_by_rowId(access_token, spreadsheet_token, sheet_keyword_list, row["row_id"],THIS_REQUEST_TIME)
-        start = end + 1
-        end = end + 100
-        keyword_list = feishu_api.get_key_list_by_range(access_token, spreadsheet_token, sheet_keyword_list, start, end)
-
-
 def task_keyword_list_v2():
     sheet_keyword_list = config.get("sheet_keyword_list")
     node_token = config.get("node_token")
@@ -1476,15 +1453,11 @@ def task_keyword_list_v2():
             authors = get_top100_videos_owner_mid_by_keyword_order(keyword, order_by_views)
             logger.info(f"需要查询 {len(authors)} 个作者")
             print(authors)
-            # with concurrent.futures.ThreadPoolExecutor(max_workers=10) as executor:
-            #     futures = [executor.submit(task_author, author["mid"],author["index"],len(authors)) for author in authors]
-            #     for future in concurrent.futures.as_completed(futures):
-            #         try:
-            #             future.result()  # 获取结果（此处仅用于触发异常检查）
-            #         except Exception as e:
-            #             logger.error(f"Thread task failed: {str(e)}")
+            index = 1
             for author in authors:
                 mid = author["mid"]
+                logger.info(f"正在查询第{index}个作者...... {index}/{len(authors)}")
+                index = index + 1
                 logger.info(f"Starting to get up detail,mid:{mid}")
                 up_detail = get_up_detail_by_mid(mid)
                 logger.info("用户信息查询完毕，上传数据库......")
@@ -1493,7 +1466,6 @@ def task_keyword_list_v2():
                 video_details = get_all_videos_by_mid_v2(mid)
                 logger.info("视频列表查询完毕，上传数据库......")
                 insert_bilibili_video_details_v2(video_details, up_detail)
-                time.sleep(3)
             logger.info(f"Keyword : {keyword} Done.")
             feishu_api.update_time_by_rowId(access_token, app_token, sheet_keyword_list, row["row_id"],THIS_UPDATE_TIME)
         start = end + 1
@@ -1504,14 +1476,17 @@ def task_author(mid,index,sum):
     logger.info(f"Author : 正在查询第{index}个作者...... {index}/{sum}")
     logger.info(f"Starting to get up detail,mid:{mid}")
     up_detail = get_up_detail_by_mid(mid)
-    ok, identifier = get_trino_lock("lock:trino")
+    logger.info("用户信息查询完毕，上传数据库......")
+    ok,id = get_trino_lock("trino_lock", lock_timeout=10)
     insert_bilibili_user_detail(up_detail)
-    release_lock("lock:trino",identifier)
-    logger.info(f"Starting to get videos for up {mid}")
-    video_details = get_all_videos_by_mid_v2(mid)
-    ok, identifier = get_trino_lock("lock:trino")
-    insert_bilibili_video_details_v2(video_details, up_detail)
-    release_lock("lock:trino", identifier)
+    release_lock("trino_lock", id)
+    # logger.info(f"Starting to get videos for up {mid}")
+    # ok,id = get_trino_lock("trino_lock", lock_timeout=10)
+    # video_details = get_all_videos_by_mid_v2(mid)
+    # logger.info("视频列表查询完毕，上传数据库......")
+    # insert_bilibili_video_details_v2(video_details, up_detail)
+    # release_lock("trino_lock", id)
+    time.sleep(3)
 
 
 
@@ -1543,9 +1518,6 @@ def main():
     oss_manager_update_thread.start()
     # task_up_list()
     task_keyword_list_v2()
-    # authors = get_top100_videos_owner_mid_by_keyword_order("无畏契约", order_by_views)
-    # print(authors)
-    # print(len(authors))
 
     # get_up_detail_by_mid("18026414")
     # get_all_videos_by_mid_v2("18026414")
