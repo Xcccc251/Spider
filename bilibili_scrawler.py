@@ -36,7 +36,7 @@ from feishu_api import get_app_token
 from oss import OSSManager,get_token
 from redis_util import set_proxies, get_proxies, get_lock, release_lock, delete_lock, get_trino_lock
 from trino_client import insert_bilibili_user_detail, insert_bilibili_video_details, insert_bilibili_video_details_v2, \
-    insert_bilibili_user_detail_v2
+    insert_bilibili_user_detail_v2, is_added_by_mid
 
 # 创建日志目录
 LOG_DIR = "./data/bilibili-scrawler/logs"
@@ -1456,6 +1456,9 @@ def task_keyword_list_v2():
             index = 1
             for author in authors:
                 mid = author["mid"]
+                if is_added_by_mid(mid):
+                    logger.info(f"Up {mid} has been scraped, skipping...")
+                    continue
                 logger.info(f"正在查询第{index}个作者...... {index}/{len(authors)}")
                 index = index + 1
                 logger.info(f"Starting to get up detail,mid:{mid}")
@@ -1569,5 +1572,5 @@ app.include_router(router,tags=["CG-F2503003-cron"])
 
 if __name__ == "__main__":
     import uvicorn
-    uvicorn.run(app, host="0.0.0.0", port=90)
+    uvicorn.run(app, host="0.0.0.0", port=80)
 
