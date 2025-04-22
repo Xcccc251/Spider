@@ -1434,14 +1434,29 @@ def task_up_list():
         end = end + 100
         up_list = feishu_api.get_up_list_by_range(access_token,spreadsheet_token,sheet_up_list,start, end)
 
+sheet_keyword_list = config.get("sheet_keyword_list")
+node_token = config.get("node_token")
+app_id = config.get("app_id")
+app_serect = config.get("app_serect")
+access_token = feishu_api.get_aenant_access_token(app_id,app_serect)
+app_token = get_app_token(access_token, node_token)
+FEISHU_UPDATE_INTERVAL = 10 * 60
+FEISHU_LOCK = threading.Lock()
+
+def update_feishu_token():
+    global access_token
+    global app_token
+    while True:
+        time.sleep(FEISHU_UPDATE_INTERVAL)
+        try:
+            with FEISHU_LOCK:
+                access_token = feishu_api.get_aenant_access_token(app_id, app_serect)
+                app_token = get_app_token(access_token, node_token)
+            logger.info("Feishu Token updated")
+        except Exception as e:
+            logger.error(f"更新Feishu token时出错: {e}")
 
 def task_keyword_list_v2():
-    sheet_keyword_list = config.get("sheet_keyword_list")
-    node_token = config.get("node_token")
-    app_id = config.get("app_id")
-    app_serect = config.get("app_serect")
-    access_token = feishu_api.get_aenant_access_token(app_id,app_serect)
-    app_token = get_app_token(access_token, node_token)
     start = 2
     end = 100
     keyword_list = feishu_api.get_keyword_list_by_range_v2(access_token, app_token, sheet_keyword_list, start, end)
@@ -1519,12 +1534,11 @@ def main():
     # 启动后台线程，定期更新oss
     oss_manager_update_thread = threading.Thread(target=update_oss_manager, daemon=True)
     oss_manager_update_thread.start()
-    # task_up_list()
-    task_keyword_list_v2()
 
-    # get_up_detail_by_mid("18026414")
-    # get_all_videos_by_mid_v2("18026414")
-    logger.info(f"ALL_PROXY:{ALL_PROXY_IP}")
+    feishu_token_update_thread = threading.Thread(target=update_feishu_token, daemon=True)
+    feishu_token_update_thread.start()
+
+    task_keyword_list_v2()
 
 
 

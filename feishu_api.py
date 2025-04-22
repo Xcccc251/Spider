@@ -195,7 +195,7 @@ def update_time_by_rowId(access_token,spreadsheetToken,sheetId,row_id,update_tim
         "Authorization" : f"Bearer {access_token}",
         "Content-Type": "application/json; charset=utf-8"
     }
-    update_time_col_index = get_col(access_token,spreadsheetToken,sheetId,"update_time")
+    update_time_col_index = 'D'
     range = f"{sheetId}!{update_time_col_index}{row_id}:{update_time_col_index}{row_id}"
     json = {
         "valueRange":{
@@ -221,7 +221,8 @@ def get_col(access_token,spreadsheetToken,sheetId,col_name):
         "Content-Type": "application/json; charset=utf-8"
     }
     range = f"{sheetId}!A1:K1"
-    while True:
+    retries = 0
+    while retries < 3:
         try:
             response = requests.get(
                 f"https://open.feishu.cn/open-apis/sheets/v2/spreadsheets/{spreadsheetToken}/values/{range}",
@@ -247,8 +248,10 @@ def get_col(access_token,spreadsheetToken,sheetId,col_name):
                 # col_list.append(item)
             return None
         except Exception as e:
+            retries += 1
             print(e)
             continue
+    return None
 
 def get_app_token(access_token,node_token):
     headers = {

@@ -142,6 +142,36 @@ def insert_bilibili_user_detail(up_detail):
     presto_t.run_sync(sql, False, 'trino')
 
 
+def insert_bilibili_user_detail_v2(up_detail):
+    presto_t = Presto()
+    gender = ""
+    if up_detail["sex"] == "女":
+        gender = "female"
+    elif up_detail["sex"] == "男":
+        gender = "male"
+    else:
+        gender = "unknown"
+
+    sql = f"""
+        INSERT INTO iceberg.dap_dw.koc_creators
+        VALUES
+        ('{str(datetime.now().date())}',
+        'bilibili',
+        '{up_detail["uid"]}',
+        '{up_detail["nick_name"].replace("'", "''")}',
+        '{up_detail["link"].replace("'", "''")}',
+        '{up_detail["avatar"].replace("'", "''")}',
+        '',
+        '',
+        '{up_detail["fans"]}',
+        '',
+        '',
+        '{gender}',
+        '{up_detail["register_date"]}',
+        DATE_TRUNC('second',CURRENT_TIMESTAMP),
+        DATE_TRUNC('second',CURRENT_TIMESTAMP))
+    """
+    presto_t.run_async(sql, False, 'trino')
 
 
 def insert_bilibili_video_detail(video_detail,up_detail):
@@ -246,7 +276,7 @@ def insert_bilibili_video_details_v2(video_details, up_detail):
         gender = "unknown"
 
     value_list = []
-    batch_size = 150  # 每批插入150条
+    batch_size = 300  # 每批插入300条
     total_videos = len(video_details)
 
     for i, video_detail in enumerate(video_details, 1):
@@ -279,7 +309,7 @@ def insert_bilibili_video_details_v2(video_details, up_detail):
         """
         value_list.append(value)
 
-        # 每150条或最后一批时执行插入
+
         if i % batch_size == 0 or i == total_videos:
             sql = f"""
                 INSERT INTO iceberg.dap_dw.koc_posts
@@ -289,17 +319,30 @@ def insert_bilibili_video_details_v2(video_details, up_detail):
             presto_t.run_sync(sql, False, 'trino')
             value_list = []  # 清空当前批次
 
-
+def is_added_by_mid(mid):
+    presto_t = Presto()
+    sql = f"""
+        select count(*) from iceberg.dap_dw.koc_creators
+        where creator_id = '{mid}'
+    """
+    rows = presto_t.run_sync(sql, True, 'trino')
+    for row in rows:
+        if row[0] > 0:
+            return True
+        else:
+            return False
 
 def main():
     presto = Presto()
     # sql = "show tables from iceberg.dap_dw"
     # sql = "show tables from iceberg.dap_dw"
-    # sql = "delete from iceberg.dap_dw.koc_creators where media = 'bilibili'"
-    sql = "select * from iceberg.dap_dw.koc_posts where creator_id = '615747292'"
+    # sql = "select * from iceberg.dap_dw.koc_creators"
+    sql = "select count(*) from iceberg.dap_dw.koc_posts where creator_id = '397211154'"
     rows = presto.run_sync(sql, True, 'trino')
     for row in rows:
         print(row)
+
+    # print(is_added_by_mid('403637371'))
 
 if __name__ == '__main__':
     main()
