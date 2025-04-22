@@ -646,7 +646,7 @@ def get_videos_by_keyword_page_order(keyword,page,order):
             signed_params = encWbi(params, img_key, sub_key)
 
             with requests.Session() as session:
-                session.get("https://bilibili.com", headers=headers, timeout=10)
+                session.get("https://bilibili.com", headers=headers, timeout=5)
                 response = session.get(
                     "https://api.bilibili.com/x/web-interface/wbi/search/type",
                     headers=headers,
@@ -666,13 +666,12 @@ def get_videos_by_keyword_page_order(keyword,page,order):
 
             logger.warning(f"Non-200 status code: {response.status_code}")
             retries += 1
-            time.sleep(1)
+
 
         except (ProxyError, ConnectionError, Timeout, SSLError) as e:
             logger.warning(f"Proxy connection failed ({type(e).__name__}): {str(e)}")
             add_proxy_to_blacklist(proxy["ip"])
             retries += 1
-            time.sleep(1)  # 失败后等待1秒再重试
 
         except Exception as e:
             logger.error(f"Unexpected error: {str(e)}", exc_info=True)
@@ -1570,11 +1569,16 @@ router = APIRouter()
 async def invoke_api():
     now = time.perf_counter()
     print("🚀 脚本开始执行")
-    try:
-        main()
-        print(f"✅ 脚本执行完成，耗时：{time.perf_counter() - now}秒")
-    except Exception as e:
-        print(f"❌ 脚本执行失败，耗时：{time.perf_counter() - now}秒，错误信息：{e}")
+    retries = 0
+    while retries < 3:
+        try:
+            main()
+            print(f"✅ 脚本执行完成，耗时：{time.perf_counter() - now}秒")
+            break
+        except Exception as e:
+            print(f"❌ 脚本执行失败，耗时：{time.perf_counter() - now}秒，错误信息：{e}")
+            retries += 1
+
 
 @router.get("/health")
 def health():
