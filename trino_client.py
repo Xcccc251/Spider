@@ -146,10 +146,11 @@ def run_sql(sql):
             time.sleep(cursor.get_sleep_interval(loop_start))
         # 拉取结果
         if True:
-            # print(cursor.description)
             res_data_list = []
-            for row in result_iterator(cursor):
-                # print(row)
+            rows = result_iterator(cursor)
+            if not rows:
+                return []
+            for row in rows:
                 res_data_list.append(row)
             return res_data_list
     except Exception as e:
@@ -398,20 +399,44 @@ def is_added_by_mid(mid):
             return False
 
 def main():
-    presto = Presto()
     # sql = "show tables from iceberg.dap_dw"
     # sql = "show tables from iceberg.dap_dw"
-    sql = "select count(*) from iceberg.dap_dw.koc_creators"
-    # sql = "select creator_id,count(*) as sum from iceberg.dap_dw.koc_posts group by creator_id "
+    sql = "select * from iceberg.dap_dw.koc_posts where creator_id = '11073'"
     rows = run_sql(sql)
     for row in rows:
         print(row)
+    # sql = "select creator_id from iceberg.dap_dw.koc_creators"
+    #
+    # all_creator_id_list = []
+    # rows = run_sql(sql)
+    # for row in rows:
+    #     all_creator_id_list.append(row[0])
+    #     print(row)
+    # print(len(all_creator_id_list))
+    #
+    # has_post_creator_id_list = []
+    #
+    # sql = "select creator_id,count(*) as sum from iceberg.dap_dw.koc_posts group by creator_id "
+    # rows = run_sql(sql)
+    # for row in rows:
+    #     has_post_creator_id_list.append(row[0])
+    #     print(row)
+    # print(len(has_post_creator_id_list))
+    #
+    # not_post_creator_id_list = []
+    #
+    # for id in all_creator_id_list:
+    #     if id not in has_post_creator_id_list:
+    #         not_post_creator_id_list.append(id)
+    # print(len(not_post_creator_id_list))
+    # print(not_post_creator_id_list)
 
-    # sql = "select * from iceberg.dap_dw.koc_posts where creator_id = '235630215'"
+
+    # sql = "select * from iceberg.dap_dw.koc_posts where creator_id = '3066511'"
     # rows = presto.run_sync(sql, True, 'trino')
     # for row in rows:
     #     print(row)
-    #
+
     # sql = '''
     # SELECT
     # c.creator_id,
@@ -423,7 +448,9 @@ def main():
     # ON c.creator_id = p.creator_id
     # GROUP BY
     #     c.creator_id'''
-    #
+    # rows = run_sql(sql)
+    # for row in rows:
+    #     print(row)
     # rows = presto.run_sync(sql, True, 'trino')
     # for row in rows:
     #     print(row)
