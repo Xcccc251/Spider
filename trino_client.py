@@ -110,6 +110,67 @@ class Presto(object):
         return res_list
 
 
+config = {
+    'host': 'bbx.lilithgame.com',  # hiveserver2的连接地址
+    'port': 10000,  # hiveserver2的连接端口
+    'user': "0734999153790a93eae2854f6ea4909dShyuBgTVBsv",  # 用户名  api_key/user
+    'password': 'jTesP5YwFnKto8ZN250jyB7FdUW8WA7uHlDqCwdIU2',  # 密码  api_secret/id_token
+    "auth_mechanism": 'plain',  # 认证方式，此处固定为示例值
+    "engine_type": 'trino',  # 查询引擎类型 trino/impala/hive
+    "query_operator": "guohuiliang",  # sql执行操作者，推荐使用公司邮箱前缀
+    "timeout": 600  # sql执行单次RPC调用超时时间
+}
+
+# 建立连接
+conn = connect(**config)
+cursor = conn.cursor()
+
+def result_iterator( cursor, buffer=1000):
+    while True:
+        results = cursor.fetchmany(buffer)
+        if not results:
+            break
+        for result in results:
+            yield result
+
+def run_sql(sql):
+    try:
+        cursor.execute_async(sql)
+        # 轮询状态
+        loop_start = time.time()
+        while True:
+            (execute_state, execute_process) = cursor.get_execute_state()
+            print(f"execute_state: {execute_state},execute_process: {execute_process}")
+            if not cursor.op_state_is_executing(execute_state):
+                break
+            time.sleep(cursor.get_sleep_interval(loop_start))
+        # 拉取结果
+        if True:
+            # print(cursor.description)
+            res_data_list = []
+            for row in result_iterator(cursor):
+                # print(row)
+                res_data_list.append(row)
+            return res_data_list
+    except Exception as e:
+        print(e)
+
+def run_sql_sync(sql):
+    try:
+        cursor.execute(sql)
+        # 拉取结果
+        if True:
+            res_data_list = []
+            # print(cursor.description)
+            for row in result_iterator(cursor):
+                # print(row)
+                res_data_list.append(row)
+            return res_data_list
+    except Exception as e:
+        print(e)
+
+
+
 def insert_bilibili_user_detail(up_detail):
     presto_t = Presto()
     gender = ""
@@ -139,7 +200,8 @@ def insert_bilibili_user_detail(up_detail):
         DATE_TRUNC('second',CURRENT_TIMESTAMP),
         DATE_TRUNC('second',CURRENT_TIMESTAMP))
     """
-    presto_t.run_sync(sql, False, 'trino')
+    # presto_t.run_sync(sql, False, 'trino')
+    run_sql(sql)
 
 
 def insert_bilibili_user_detail_v2(up_detail):
@@ -316,8 +378,10 @@ def insert_bilibili_video_details_v2(video_details, up_detail):
                 VALUES
                 {",".join(value_list)}
             """
-            presto_t.run_sync(sql, False, 'trino')
+            # presto_t.run_sync(sql, False, 'trino')
+            run_sql(sql)
             value_list = []  # 清空当前批次
+
 
 def is_added_by_mid(mid):
     presto_t = Presto()
@@ -325,7 +389,8 @@ def is_added_by_mid(mid):
         select count(*) from iceberg.dap_dw.koc_creators
         where creator_id = '{mid}'
     """
-    rows = presto_t.run_sync(sql, True, 'trino')
+    # rows = presto_t.run_sync(sql, True, 'trino')
+    rows = run_sql(sql)
     for row in rows:
         if row[0] > 0:
             return True
@@ -336,11 +401,33 @@ def main():
     presto = Presto()
     # sql = "show tables from iceberg.dap_dw"
     # sql = "show tables from iceberg.dap_dw"
-    # sql = "select * from iceberg.dap_dw.koc_creators"
-    sql = "select count(*) from iceberg.dap_dw.koc_posts where creator_id = '397211154'"
-    rows = presto.run_sync(sql, True, 'trino')
+    sql = "select count(*) from iceberg.dap_dw.koc_creators"
+    # sql = "select creator_id,count(*) as sum from iceberg.dap_dw.koc_posts group by creator_id "
+    rows = run_sql(sql)
     for row in rows:
         print(row)
+
+    # sql = "select * from iceberg.dap_dw.koc_posts where creator_id = '235630215'"
+    # rows = presto.run_sync(sql, True, 'trino')
+    # for row in rows:
+    #     print(row)
+    #
+    # sql = '''
+    # SELECT
+    # c.creator_id,
+    # COUNT(p.creator_id) AS post_count
+    # FROM
+    #     iceberg.dap_dw.koc_creators c
+    # LEFT JOIN
+    #     iceberg.dap_dw.koc_creators p
+    # ON c.creator_id = p.creator_id
+    # GROUP BY
+    #     c.creator_id'''
+    #
+    # rows = presto.run_sync(sql, True, 'trino')
+    # for row in rows:
+    #     print(row)
+
 
     # print(is_added_by_mid('403637371'))
 

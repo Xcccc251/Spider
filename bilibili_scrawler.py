@@ -510,11 +510,16 @@ def get_register_timedate_by_mid_v2(mid):
     count = get_videos_count_by_mid(mid)
 
     first_video_detail = {}
+    retries = 0
     while first_video_detail == {}:
         logger.info(f"count:{count}")
         bvid = get_video_bvid_by_number_and_mid(mid,count)
         if bvid == "":
-            count -= 1
+            if retries > 10:
+                count -= 10
+            else:
+                count -= 1
+                retries += 1
             continue
         first_video_detail = get_video_detail_by_bvid(bvid)
         if first_video_detail == {}:
@@ -1473,6 +1478,7 @@ def task_keyword_list_v2():
                 mid = author["mid"]
                 if is_added_by_mid(mid):
                     logger.info(f"Up {mid} has been scraped, skipping...")
+                    index += 1
                     continue
                 logger.info(f"正在查询第{index}个作者...... {index}/{len(authors)}")
                 index = index + 1
