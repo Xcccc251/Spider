@@ -882,8 +882,7 @@ def get_video_data_by_bvid(bvid):
                 "bvid": bvid,
             }
 
-            response = requests.get("https://api.bilibili.com/x/web-interface/view", headers=headers, params=params,proxies=proxies
-                                        )
+            response = requests.get("https://api.bilibili.com/x/web-interface/view", headers=headers, params=params,proxies=proxies, timeout=4)
             res = {}
 
             # 处理响应数据异常
