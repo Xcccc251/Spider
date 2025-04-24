@@ -5,20 +5,26 @@ import yaml
 
 
 def get_aenant_access_token(app_id,app_secret):
-    headers = {
-        "Content-Type": "application/json; charset=utf-8"
-    }
-    json = {
-        "app_id": app_id,
-        "app_secret": app_secret
-    }
-    response = requests.post(
-        "https://open.feishu.cn/open-apis/auth/v3/tenant_access_token/internal",
-        headers=headers,
-        json=json,
-        timeout=10
-    )
-    return response.json().get("tenant_access_token")
+    retries = 0
+    while retries < 3:
+        try:
+            headers = {
+                "Content-Type": "application/json; charset=utf-8"
+            }
+            json = {
+                "app_id": app_id,
+                "app_secret": app_secret
+            }
+            response = requests.post(
+                "https://open.feishu.cn/open-apis/auth/v3/tenant_access_token/internal",
+                headers=headers,
+                json=json,
+                timeout=10
+            )
+            return response.json().get("tenant_access_token")
+        except Exception as e:
+            print(e)
+            retries += 1
 
 def get_up_list_by_range(access_token,spreadsheetToken,sheetId,start,end):
     '''
@@ -118,11 +124,11 @@ def update_state_by_rowId(access_token,spreadsheetToken,sheetId,row_id,update_ti
         timeout=10
     )
 
-def is_valid_datetime_format(input_str) -> bool:
+def is_valid_datetime(input_str) -> bool:
     """检查字符串是否为 '%Y-%m-%d %H:%M:%S' 格式的合法时间"""
     try:
-        # 尝试按指定格式解析字符串
-        datetime.strptime(input_str, "%Y-%m-%d %H:%M:%S")
+        if get_date(input_str) != get_dt():
+            return False
         return True
     except:
         # 解析失败则返回False
@@ -130,89 +136,117 @@ def is_valid_datetime_format(input_str) -> bool:
 
 
 def get_keyword_list_by_range_v2(access_token,spreadsheetToken,sheetId,start,end):
-    headers = {
-        "Authorization": f"Bearer {access_token}",
-        "Content-Type": "application/json; charset=utf-8"
-    }
-    max_col_index = get_max_col_index(access_token,spreadsheetToken,sheetId)
-    range = f"{sheetId}!A{start}:{max_col_index}{end}"
-    response = requests.get(
-        f"https://open.feishu.cn/open-apis/sheets/v2/spreadsheets/{spreadsheetToken}/values/{range}",
-        headers=headers,
-        # params=params,
-        timeout=10
-    )
-    lists = response.json().get("data").get("valueRange").get("values")
-    keyword_list = []
-    cur_index = start
-    for list in lists:
-        if list[0] == None:
-            cur_index += 1
-            continue
-        if list[0] == "":
-            cur_index += 1
-            continue
-        if is_valid_datetime_format(list[3]):
-            cur_index += 1
-            continue
-        keyword = {
-            "row_id": cur_index,
-            "keyword": str(list[0]),
-            "update_time": str(list[3])
-        }
-        keyword_list.append(keyword)
-        cur_index += 1
+    retries = 0
+    while retries < 3:
+        try:
+            headers = {
+                "Authorization": f"Bearer {access_token}",
+                "Content-Type": "application/json; charset=utf-8"
+            }
+            max_col_index = get_max_col_index(access_token, spreadsheetToken, sheetId)
+            range = f"{sheetId}!A{start}:{max_col_index}{end}"
+            response = requests.get(
+                f"https://open.feishu.cn/open-apis/sheets/v2/spreadsheets/{spreadsheetToken}/values/{range}",
+                headers=headers,
+                # params=params,
+                timeout=10
+            )
+            lists = response.json().get("data").get("valueRange").get("values")
+            keyword_list = []
+            cur_index = start
+            for list in lists:
+                if list[0] == None:
+                    cur_index += 1
+                    continue
+                if list[0] == "":
+                    cur_index += 1
+                    continue
+                if is_valid_datetime(list[3]):
+                    cur_index += 1
+                    continue
+                keyword = {
+                    "row_id": cur_index,
+                    "keyword": str(list[0]),
+                    "update_time": str(list[3])
+                }
+                keyword_list.append(keyword)
+                cur_index += 1
 
-    return keyword_list
+            return keyword_list
+        except Exception as e:
+            print(e)
+            retries += 1
+
+def get_dt():
+    return str(datetime.now().date())
+
+def get_date(date_str):
+    # 将字符串解析为datetime对象
+    dt = datetime.strptime(date_str, "%Y-%m-%d %H:%M:%S")
+    # 提取日期部分并格式化为字符串
+    return str(dt.strftime("%Y-%m-%d"))
 
 
 def get_max_col_index(access_token,spreadsheetToken,sheetId):
-    headers = {
-        "Authorization": f"Bearer {access_token}",
-        "Content-Type": "application/json; charset=utf-8"
-    }
-    range = f"{sheetId}!A1:K1"
-    response = requests.get(
-        f"https://open.feishu.cn/open-apis/sheets/v2/spreadsheets/{spreadsheetToken}/values/{range}",
-        headers=headers,
-        # params=params,
-        timeout=10
-    )
-    lists = response.json().get("data").get("valueRange").get("values")
-    col_N = 'A'
-    for col in lists[0]:
-        if col == None:
-            break
-        if col == "":
-            break
+    retries = 0
+    while retries < 3:
+        try:
+            headers = {
+                "Authorization": f"Bearer {access_token}",
+                "Content-Type": "application/json; charset=utf-8"
+            }
+            range = f"{sheetId}!A1:K1"
+            response = requests.get(
+                f"https://open.feishu.cn/open-apis/sheets/v2/spreadsheets/{spreadsheetToken}/values/{range}",
+                headers=headers,
+                # params=params,
+                timeout=10
+            )
+            lists = response.json().get("data").get("valueRange").get("values")
+            col_N = 'A'
+            for col in lists[0]:
+                if col == None:
+                    break
+                if col == "":
+                    break
 
-        col_N = chr(ord(col_N) + 1)
+                col_N = chr(ord(col_N) + 1)
 
-    return chr(ord(col_N) - 1)
+            return chr(ord(col_N) - 1)
+        except Exception as e:
+            print(e)
+            retries += 1
 
 def update_time_by_rowId(access_token,spreadsheetToken,sheetId,row_id,update_time):
-    headers = {
-        "Authorization" : f"Bearer {access_token}",
-        "Content-Type": "application/json; charset=utf-8"
-    }
-    update_time_col_index = 'D'
-    range = f"{sheetId}!{update_time_col_index}{row_id}:{update_time_col_index}{row_id}"
-    json = {
-        "valueRange":{
-            "range": range,
-            "values": [
-            [
-                update_time
-            ],
-            ]
-        }
-    }
-    requests.put(
-        f"https://open.feishu.cn/open-apis/sheets/v2/spreadsheets/{spreadsheetToken}/values",
-        headers=headers,
-        json=json,
-        timeout=10
-    )
+    retries = 0
+    while retries < 3:
+        try:
+            headers = {
+                "Authorization": f"Bearer {access_token}",
+                "Content-Type": "application/json; charset=utf-8"
+            }
+            update_time_col_index = 'D'
+            range = f"{sheetId}!{update_time_col_index}{row_id}:{update_time_col_index}{row_id}"
+            json = {
+                "valueRange": {
+                    "range": range,
+                    "values": [
+                        [
+                            update_time
+                        ],
+                    ]
+                }
+            }
+            requests.put(
+                f"https://open.feishu.cn/open-apis/sheets/v2/spreadsheets/{spreadsheetToken}/values",
+                headers=headers,
+                json=json,
+                timeout=10
+            )
+            return
+        except Exception as e:
+            print(e)
+            retries += 1
 
 
 def get_col(access_token,spreadsheetToken,sheetId,col_name):
@@ -254,20 +288,26 @@ def get_col(access_token,spreadsheetToken,sheetId,col_name):
     return None
 
 def get_app_token(access_token,node_token):
-    headers = {
-        "Authorization": f"Bearer {access_token}",
-        "Content-Type": "application/json; charset=utf-8"
-    }
-    params = {
-        "token": node_token
-    }
-    response = requests.get(
-        f"https://open.feishu.cn/open-apis/wiki/v2/spaces/get_node",
-        headers=headers,
-        params=params,
-        timeout=10
-    )
-    return response.json().get("data").get("node").get("obj_token")
+    retries = 0
+    while retries < 3:
+        try:
+            headers = {
+                "Authorization": f"Bearer {access_token}",
+                "Content-Type": "application/json; charset=utf-8"
+            }
+            params = {
+                "token": node_token
+            }
+            response = requests.get(
+                f"https://open.feishu.cn/open-apis/wiki/v2/spaces/get_node",
+                headers=headers,
+                params=params,
+                timeout=10
+            )
+            return response.json().get("data").get("node").get("obj_token")
+        except Exception as e:
+            print(e)
+            retries += 1
 
 
 
@@ -292,15 +332,17 @@ config = load_config()
 
 
 def main():
+    # print(is_valid_datetime("2025-04-24 10:23:29"))
 
+    print(str(get_date("2025-04-24 10:23:29")))
     app_id = config.get("app_id")
     app_serect = config.get("app_serect")
     sheet_keyword_list = config.get("sheet_keyword_list")
     access_token = get_aenant_access_token(app_id, app_serect)
     node_token = config.get("node_token")
     app_token = get_app_token(access_token,node_token)
-    print(get_col(access_token,app_token,sheet_keyword_list,"update_time"))
-    # print(get_keyword_list_by_range_v2(access_token,app_token,sheet_keyword_list,2,100))
+    # print(get_col(access_token,app_token,sheet_keyword_list,"update_time"))
+    print(get_keyword_list_by_range_v2(access_token,app_token,sheet_keyword_list,2,100))
 
 if __name__ == "__main__":
     main()

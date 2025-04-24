@@ -50,7 +50,7 @@ proxy_lock = threading.Lock()  # 用于线程安全
 # 代理黑名单 - 存储最近失败的代理IP
 proxy_blacklist = set()
 blacklist_lock = threading.Lock()  # 用于线程安全访问黑名单
-BLACKLIST_TIMEOUT = 30 * 60  # 黑名单超时时间（秒），30分钟后将从黑名单中移除
+BLACKLIST_TIMEOUT = (1 * 60)  # 黑名单超时时间（秒）
 
 # 代理API配置
 PROXY_API_URL = "http://api.shenlongip.com/ip"
@@ -403,7 +403,7 @@ def get_all_bvid_list_by_mid_v2(mid):
                     headers=headers,
                     params=params,
                     proxies=proxies,
-                    timeout=10
+                    timeout=3
                 )
                 logger.info(f"Response status code for page {page}: {response.status_code}")
 
@@ -853,7 +853,7 @@ def get_video_details_by_bvid_list_v2(bvid_list):
     """
     获取指定bvid_list的视频详情
     """
-    with concurrent.futures.ThreadPoolExecutor(max_workers=70) as executor:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=75) as executor:
         video_details = [
             detail
             for detail in executor.map(get_video_detail_by_bvid, bvid_list)
@@ -1444,7 +1444,7 @@ app_id = config.get("app_id")
 app_serect = config.get("app_serect")
 access_token = feishu_api.get_aenant_access_token(app_id,app_serect)
 app_token = get_app_token(access_token, node_token)
-FEISHU_UPDATE_INTERVAL = 10 * 60
+FEISHU_UPDATE_INTERVAL = 5 * 60
 FEISHU_LOCK = threading.Lock()
 
 def update_feishu_token():
@@ -1461,9 +1461,13 @@ def update_feishu_token():
             logger.error(f"更新Feishu token时出错: {e}")
 
 def task_keyword_list_v2():
+    global ALL_TRINO_TIME
     start = 2
     end = 100
     keyword_list = feishu_api.get_keyword_list_by_range_v2(access_token, app_token, sheet_keyword_list, start, end)
+    if len(keyword_list) == 0:
+        logger.info("没有需要查询的关键词")
+        return
     while len(keyword_list) > 0:
         print(keyword_list)
         for row in keyword_list:
@@ -1476,6 +1480,7 @@ def task_keyword_list_v2():
             for author in authors:
                 mid = author["mid"]
                 if is_added_by_mid(mid):
+                    logger.info(f"正在查询第{index}个作者...... {index}/{len(authors)}")
                     logger.info(f"Up {mid} has been scraped, skipping...")
                     index += 1
                     continue
@@ -1484,32 +1489,21 @@ def task_keyword_list_v2():
                 logger.info(f"Starting to get up detail,mid:{mid}")
                 up_detail = get_up_detail_by_mid(mid)
                 logger.info("用户信息查询完毕，上传数据库......")
+                start = time.time()
                 insert_bilibili_user_detail(up_detail)
+                ALL_TRINO_TIME += time.time() - start
                 logger.info(f"Starting to get videos for up {mid}")
                 video_details = get_all_videos_by_mid_v2(mid)
                 logger.info("视频列表查询完毕，上传数据库......")
+                start = time.time()
                 insert_bilibili_video_details_v2(video_details, up_detail)
+                ALL_TRINO_TIME += time.time() - start
             logger.info(f"Keyword : {keyword} Done.")
             feishu_api.update_time_by_rowId(access_token, app_token, sheet_keyword_list, row["row_id"],THIS_UPDATE_TIME)
         start = end + 1
         end = end + 100
         keyword_list = feishu_api.get_key_list_by_range(access_token, app_token, sheet_keyword_list, start, end)
 
-def task_author(mid,index,sum):
-    logger.info(f"Author : 正在查询第{index}个作者...... {index}/{sum}")
-    logger.info(f"Starting to get up detail,mid:{mid}")
-    up_detail = get_up_detail_by_mid(mid)
-    logger.info("用户信息查询完毕，上传数据库......")
-    ok,id = get_trino_lock("trino_lock", lock_timeout=10)
-    insert_bilibili_user_detail(up_detail)
-    release_lock("trino_lock", id)
-    # logger.info(f"Starting to get videos for up {mid}")
-    # ok,id = get_trino_lock("trino_lock", lock_timeout=10)
-    # video_details = get_all_videos_by_mid_v2(mid)
-    # logger.info("视频列表查询完毕，上传数据库......")
-    # insert_bilibili_video_details_v2(video_details, up_detail)
-    # release_lock("trino_lock", id)
-    time.sleep(3)
 
 
 
@@ -1535,6 +1529,9 @@ def update_oss_manager():
 THIS_REQUEST_TIME = str(datetime.now().date()) + "-" +str(int(time.time()))
 
 THIS_UPDATE_TIME = str(datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
+
+ALL_TRINO_TIME = 0.0
+
 def main():
     # 启动后台线程，定期更新oss
     oss_manager_update_thread = threading.Thread(target=update_oss_manager, daemon=True)
@@ -1573,7 +1570,7 @@ async def invoke_api():
     while retries < 3:
         try:
             main()
-            print(f"✅ 脚本执行完成，耗时：{time.perf_counter() - now}秒")
+            print(f"✅ 脚本执行完成，耗时：{time.perf_counter() - now}秒,上传数据库总用时：{ALL_TRINO_TIME}秒")
             break
         except Exception as e:
             print(f"❌ 脚本执行失败，耗时：{time.perf_counter() - now}秒，错误信息：{e}")

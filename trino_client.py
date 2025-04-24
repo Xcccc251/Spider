@@ -202,7 +202,7 @@ def insert_bilibili_user_detail(up_detail):
         DATE_TRUNC('second',CURRENT_TIMESTAMP))
     """
     # presto_t.run_sync(sql, False, 'trino')
-    run_sql(sql)
+    run_sql_sync(sql)
 
 
 def insert_bilibili_user_detail_v2(up_detail):
@@ -328,6 +328,10 @@ def insert_bilibili_video_details(video_details,up_detail):
     presto_t.run_sync(sql, False, 'trino')
 
 
+def get_dt():
+    return str(datetime.now().date())
+
+
 def insert_bilibili_video_details_v2(video_details, up_detail):
     presto_t = Presto()
     gender = ""
@@ -339,8 +343,9 @@ def insert_bilibili_video_details_v2(video_details, up_detail):
         gender = "unknown"
 
     value_list = []
-    batch_size = 300  # 每批插入300条
+    batch_size = 600  # 每批插入600条
     total_videos = len(video_details)
+    p = 1
 
     for i, video_detail in enumerate(video_details, 1):
         value = f"""
@@ -372,7 +377,6 @@ def insert_bilibili_video_details_v2(video_details, up_detail):
         """
         value_list.append(value)
 
-
         if i % batch_size == 0 or i == total_videos:
             sql = f"""
                 INSERT INTO iceberg.dap_dw.koc_posts
@@ -380,17 +384,18 @@ def insert_bilibili_video_details_v2(video_details, up_detail):
                 {",".join(value_list)}
             """
             # presto_t.run_sync(sql, False, 'trino')
-            run_sql(sql)
+            run_sql_sync(sql)
             value_list = []  # 清空当前批次
+            print(f"第{p}批已上传完成......")
+            p += 1
 
 
 def is_added_by_mid(mid):
     presto_t = Presto()
     sql = f"""
         select count(*) from iceberg.dap_dw.koc_creators
-        where creator_id = '{mid}'
+        where creator_id = '{mid}' and dt = '{get_dt()}'
     """
-    # rows = presto_t.run_sync(sql, True, 'trino')
     rows = run_sql(sql)
     for row in rows:
         if row[0] > 0:
@@ -401,7 +406,9 @@ def is_added_by_mid(mid):
 def main():
     # sql = "show tables from iceberg.dap_dw"
     # sql = "show tables from iceberg.dap_dw"
-    sql = "select * from iceberg.dap_dw.koc_posts where creator_id = '11073'"
+    # sql = "select * from iceberg.dap_dw.koc_posts where creator_id = '11073'"
+    dt = get_dt()
+    sql = f"select count(*) from iceberg.dap_dw.koc_creators where dt = '{dt}'"
     rows = run_sql(sql)
     for row in rows:
         print(row)
