@@ -513,6 +513,8 @@ def get_register_timedate_by_mid_v2(mid):
     retries = 0
     while first_video_detail == {}:
         logger.info(f"count:{count}")
+        if count < 1:
+            return ""
         bvid = get_video_bvid_by_number_and_mid(mid,count)
         if bvid == "":
             if retries > 10:
