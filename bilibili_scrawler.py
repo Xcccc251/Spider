@@ -1609,7 +1609,7 @@ async def invoke_api():
             main()
             message = f"✅ 脚本执行完成\n开始时间：{THIS_UPDATE_TIME}\n当前时间：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n本次执行更新了{THIS_UPDATE_CREATOR_NUM}个作者，{THIS_UPDATE_VIDEO_NUM}个作品\n耗时：{time.perf_counter() - now}秒,上传数据库总用时：{ALL_TRINO_TIME}秒"
             print(message)
-            # sendToFeishu(message)
+            sendToFeishu(message)
             return
         except Exception as e:
             error = str(e)
@@ -1618,7 +1618,7 @@ async def invoke_api():
 
     message = f"❌ 脚本执行失败\n开始时间：{THIS_UPDATE_TIME}\n当前时间：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n耗时：{time.perf_counter() - now}秒\n错误信息：{error}"
     print(message)
-    # sendToFeishu(message)
+    sendToFeishu(message)
 
 
 @router.get("/health")
