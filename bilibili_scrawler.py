@@ -32,11 +32,11 @@ from logging.handlers import TimedRotatingFileHandler
 from openpyxl.reader.excel import load_workbook
 from requests.exceptions import ProxyError, Timeout, SSLError,ConnectionError
 
-from feishu_api import get_app_token
+from feishu_api import get_app_token, sendToFeishu, get_date
 from oss import OSSManager,get_token
 from redis_util import set_proxies, get_proxies, get_lock, release_lock, delete_lock, get_trino_lock
 from trino_client import insert_bilibili_user_detail, insert_bilibili_video_details, insert_bilibili_video_details_v2, \
-    insert_bilibili_user_detail_v2, is_added_by_mid
+    insert_bilibili_user_detail_v2, is_added_by_mid, get_creators_by_dt
 
 # 创建日志目录
 LOG_DIR = "./data/bilibili-scrawler/logs"
@@ -1461,8 +1461,27 @@ def update_feishu_token():
         except Exception as e:
             logger.error(f"更新Feishu token时出错: {e}")
 
+
+
+THIS_UPDATE_KEYWORD_NUM = 0
+THIS_UPDATE_CREATOR_NUM = 0
+THIS_UPDATE_VIDEO_NUM = 0
+
+def get_authors(authors):
+    author_list = []
+    creator_id_list = get_creators_by_dt()
+    for author in authors:
+        if str(author["mid"]) in creator_id_list:
+            continue
+        author_list.append(author)
+    return author_list
+
+
 def task_keyword_list_v2():
     global ALL_TRINO_TIME
+    global THIS_UPDATE_KEYWORD_NUM
+    global THIS_UPDATE_CREATOR_NUM
+    global THIS_UPDATE_VIDEO_NUM
     start = 2
     end = 100
     keyword_list = feishu_api.get_keyword_list_by_range_v2(access_token, app_token, sheet_keyword_list, start, end)
@@ -1470,21 +1489,20 @@ def task_keyword_list_v2():
         logger.info("没有需要查询的关键词")
         return
     while len(keyword_list) > 0:
+        THIS_UPDATE_KEYWORD_NUM += len(keyword_list)
         print(keyword_list)
         for row in keyword_list:
             keyword = row["keyword"]
             logger.info(f"正在查询: {keyword}")
-            authors = get_top100_videos_owner_mid_by_keyword_order(keyword, order_by_views)
+            author_list = get_top100_videos_owner_mid_by_keyword_order(keyword, order_by_views)
+            print(author_list)
+            authors = get_authors(author_list)
             logger.info(f"需要查询 {len(authors)} 个作者")
+            THIS_UPDATE_CREATOR_NUM  += len(authors)
             print(authors)
             index = 1
             for author in authors:
                 mid = author["mid"]
-                if is_added_by_mid(mid):
-                    logger.info(f"正在查询第{index}个作者...... {index}/{len(authors)}")
-                    logger.info(f"Up {mid} has been scraped, skipping...")
-                    index += 1
-                    continue
                 logger.info(f"正在查询第{index}个作者...... {index}/{len(authors)}")
                 index = index + 1
                 logger.info(f"Starting to get up detail,mid:{mid}")
@@ -1498,6 +1516,7 @@ def task_keyword_list_v2():
                 logger.info("视频列表查询完毕，上传数据库......")
                 start = time.time()
                 insert_bilibili_video_details_v2(video_details, up_detail)
+                THIS_UPDATE_VIDEO_NUM  += len(video_details)
                 ALL_TRINO_TIME += time.time() - start
             logger.info(f"Keyword : {keyword} Done.")
             feishu_api.update_time_by_rowId(access_token, app_token, sheet_keyword_list, row["row_id"],THIS_UPDATE_TIME)
@@ -1568,14 +1587,20 @@ async def invoke_api():
     now = time.perf_counter()
     print("🚀 脚本开始执行")
     retries = 0
+    error = ""
     while retries < 3:
         try:
             main()
-            print(f"✅ 脚本执行完成，耗时：{time.perf_counter() - now}秒,上传数据库总用时：{ALL_TRINO_TIME}秒")
-            break
+            message = f"✅ 脚本执行完成\n开始时间：{THIS_UPDATE_TIME}\n当前时间：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n本次执行更新了{THIS_UPDATE_CREATOR_NUM}个作者，{THIS_UPDATE_VIDEO_NUM}个作品\n耗时：{time.perf_counter() - now}秒,上传数据库总用时：{ALL_TRINO_TIME}秒"
+            print(message)
+            sendToFeishu(message)
+            return
         except Exception as e:
-            print(f"❌ 脚本执行失败，耗时：{time.perf_counter() - now}秒，错误信息：{e}")
+            error = str(e)
             retries += 1
+    message = f"❌ 脚本执行失败\n开始时间：{THIS_UPDATE_TIME}\n当前时间：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n耗时：{time.perf_counter() - now}秒\n错误信息：{error}"
+    print(message)
+    sendToFeishu(message)
 
 
 @router.get("/health")

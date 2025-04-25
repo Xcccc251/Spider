@@ -1,3 +1,4 @@
+import json
 from datetime import datetime
 
 import requests
@@ -330,19 +331,34 @@ def load_config():
 
 config = load_config()
 
+def sendToFeishu(message):
+    url = "https://open.feishu.cn/open-apis/bot/v2/hook/d9e6c29b-9a0b-4376-95d3-4abac30f2e83"
+    headers = {
+        "Content-Type": "application/json"
+    }
+    data = {
+        "msg_type": "text",
+        "content": {
+            "text": message
+        }
+    }
+    response = requests.post(url, headers=headers, data=json.dumps(data))
+    return response.json()
+
 
 def main():
-    # print(is_valid_datetime("2025-04-24 10:23:29"))
+    print(is_valid_datetime("2025-04-24 10:23:29"))
+    # sendToFeishu("test")
 
-    print(str(get_date("2025-04-24 10:23:29")))
-    app_id = config.get("app_id")
-    app_serect = config.get("app_serect")
-    sheet_keyword_list = config.get("sheet_keyword_list")
-    access_token = get_aenant_access_token(app_id, app_serect)
-    node_token = config.get("node_token")
-    app_token = get_app_token(access_token,node_token)
-    # print(get_col(access_token,app_token,sheet_keyword_list,"update_time"))
-    print(get_keyword_list_by_range_v2(access_token,app_token,sheet_keyword_list,2,100))
+    # print(str(get_date("2025-04-24 10:23:29")))
+    # app_id = config.get("app_id")
+    # app_serect = config.get("app_serect")
+    # sheet_keyword_list = config.get("sheet_keyword_list")
+    # access_token = get_aenant_access_token(app_id, app_serect)
+    # node_token = config.get("node_token")
+    # app_token = get_app_token(access_token,node_token)
+    # # print(get_col(access_token,app_token,sheet_keyword_list,"update_time"))
+    # print(get_keyword_list_by_range_v2(access_token,app_token,sheet_keyword_list,2,100))
 
 if __name__ == "__main__":
     main()

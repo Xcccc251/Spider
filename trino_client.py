@@ -389,7 +389,16 @@ def insert_bilibili_video_details_v2(video_details, up_detail):
             print(f"第{p}批已上传完成......")
             p += 1
 
-
+def get_creators_by_dt():
+    creator_id_list = []
+    sql = f"""
+        select creator_id from iceberg.dap_dw.koc_creators
+        where dt = '{get_dt()}'
+    """
+    rows = run_sql(sql)
+    for row in rows:
+        creator_id_list.append(row[0])
+    return creator_id_list
 def is_added_by_mid(mid):
     presto_t = Presto()
     sql = f"""
@@ -404,14 +413,14 @@ def is_added_by_mid(mid):
             return False
 
 def main():
-    # sql = "show tables from iceberg.dap_dw"
-    # sql = "show tables from iceberg.dap_dw"
     # sql = "select * from iceberg.dap_dw.koc_posts where creator_id = '11073'"
     dt = get_dt()
-    sql = f"select count(*) from iceberg.dap_dw.koc_creators where dt = '{dt}'"
+    print(is_added_by_mid('34840587'))
+    sql = f"delete from iceberg.dap_dw.koc_creators where dt = '{dt}' and creator_id = '34840587'"
     rows = run_sql(sql)
-    for row in rows:
-        print(row)
+    print(is_added_by_mid('34840587'))
+    # for row in rows:
+    #     print(row)
     # sql = "select creator_id from iceberg.dap_dw.koc_creators"
     #
     # all_creator_id_list = []
