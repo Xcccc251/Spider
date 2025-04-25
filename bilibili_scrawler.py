@@ -321,43 +321,59 @@ def get_all_bvid_list_by_mid(mid):
     """
     获取指定mid的B站视频id列表
     """
-    bvid_list = []
+    retries = 0
+    max_retries = 3
     page = 1
-    while True:
-        proxy = get_random_proxy()
-        logger.info(f"Using proxy: {proxy}")
-        try:
-            proxy_url = f"http://{proxy['ip']}:{proxy['port']}"
-            proxies = {
-                'http': proxy_url,
-                'https': proxy_url
-            }
-            headers = {
-                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36",
-                "X-UA": "V=1&PN=WebApp&LANG=zh_CN&VN_CODE=102&LOC=CN&PLT=PC&DS=Android&UID=3a96137e-5959-4314-b75c-720b7a719718&OS=Mac+OS&OSV=10.15.7&DT=PC",
-                "Referer": f"https://space.bilibili.com/{mid}/video",
-            }
-            params = {
-                'mid': mid,
-                'ps': 30,
-                'pn': page,
-                "keywords": "",
-            }
-            response = requests.get("https://api.bilibili.com/x/series/recArchivesByKeywords", headers=headers,
-                                    params=params, proxies=proxies)
-            logger.info(f"Response status code: {response.status_code}")
-            archives = response.json().get("data").get("archives", [])
-            if not archives:
-                logger.info("No more videos found.")
-                break
-            for archive in archives:
-                bvid_list.append(archive.get("bvid"))
-            page += 1
-            time.sleep(1)
-        except requests.exceptions.ProxyError:
-            logger.error("Proxy error, retrying...")
-            add_proxy_to_blacklist(proxy["ip"])
+    bvid_list = []
+    stop_event = threading.Event()
+    while not stop_event.is_set():
+        while retries < max_retries:
+            proxy = get_random_proxy()
+            logger.info(f"Using proxy: {proxy} for page {page}")
+            try:
+                proxy_url = f"http://{proxy['ip']}:{proxy['port']}"
+                proxies = {'http': proxy_url, 'https': proxy_url}
+                headers = {
+                    "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36",
+                    "X-UA": "V=1&PN=WebApp&LANG=zh_CN&VN_CODE=102&LOC=CN&PLT=PC&DS=Android&UID=3a96137e-5959-4314-b75c-720b7a719718&OS=Mac+OS&OSV=10.15.7&DT=PC",
+                    "Referer": f"https://space.bilibili.com/{mid}/video",
+                }
+                params = {
+                    'mid': mid,
+                    'ps': 100,
+                    'pn': page,
+                    "keywords": "",
+                }
+                response = requests.get(
+                    "https://api.bilibili.com/x/series/recArchivesByKeywords",
+                    headers=headers,
+                    params=params,
+                    proxies=proxies,
+                    timeout=3
+                )
+                logger.info(f"Response status code for page {page}: {response.status_code}")
 
+                data = response.json().get("data", {})
+                archives = data.get("archives", [])
+
+                if not archives:
+                    logger.info(f"Page {page} is empty, stopping.")
+                    stop_event.set()
+                    break
+
+                # 提取bvid并添加到列表
+                for archive in archives:
+                    bvid_list.append(archive.get("bvid"))
+                page = page + 1
+                break
+
+            except (ProxyError, ConnectionError, Timeout, SSLError) as e:
+                logger.error(f"Proxy error on page {page}, retrying...")
+                add_proxy_to_blacklist(proxy["ip"])
+                retries += 1
+            except Exception as e:
+                logger.error(f"Error processing page {page}: {str(e)}")
+                retries += 1
     return bvid_list
 
 def get_wx_from_text(text):
@@ -1403,7 +1419,7 @@ def get_all_videos_by_mid(mid):
     return video_details
 
 def get_all_videos_by_mid_v2(mid):
-    bvid_list = get_all_bvid_list_by_mid_v2(mid)
+    bvid_list = get_all_bvid_list_by_mid(mid)
     video_details = get_video_details_by_bvid_list_v2(bvid_list)
     for video_detail in video_details:
         video_detail["uid"] = mid
@@ -1593,14 +1609,16 @@ async def invoke_api():
             main()
             message = f"✅ 脚本执行完成\n开始时间：{THIS_UPDATE_TIME}\n当前时间：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n本次执行更新了{THIS_UPDATE_CREATOR_NUM}个作者，{THIS_UPDATE_VIDEO_NUM}个作品\n耗时：{time.perf_counter() - now}秒,上传数据库总用时：{ALL_TRINO_TIME}秒"
             print(message)
-            sendToFeishu(message)
+            # sendToFeishu(message)
             return
         except Exception as e:
             error = str(e)
+            print(error)
             retries += 1
+
     message = f"❌ 脚本执行失败\n开始时间：{THIS_UPDATE_TIME}\n当前时间：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n耗时：{time.perf_counter() - now}秒\n错误信息：{error}"
     print(message)
-    sendToFeishu(message)
+    # sendToFeishu(message)
 
 
 @router.get("/health")
