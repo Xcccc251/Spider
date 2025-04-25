@@ -1598,10 +1598,12 @@ def launch_script():
 router = APIRouter()
 
 @router.post("/invoke")
-@lock_fn(redis_client=get_redis(), get_lock_key=lambda: "scrawler:bilibili_scrawler", lock_timeout=2* 60 * 60, nowait=True)
+@lock_fn(redis_client=get_redis(), get_lock_key=lambda: "scrawler:bilibili_scrawler", lock_timeout=2 * 60 * 60, nowait=True)
 async def invoke_api():
     now = time.perf_counter()
     print("🚀 脚本开始执行")
+    message = f"🚀 脚本开始执行\n当前时间：{THIS_UPDATE_TIME}"
+    sendToFeishu(message)
     retries = 0
     error = ""
     while retries < 3:
