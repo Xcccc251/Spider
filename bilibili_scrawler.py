@@ -369,12 +369,11 @@ def get_all_bvid_list_by_mid(mid):
 
             except (ProxyError, ConnectionError, Timeout, SSLError) as e:
                 logger.error(f"Proxy error on page {page}, retrying...")
-                add_proxy_to_blacklist(proxy["ip"])
                 retries += 1
             except Exception as e:
                 logger.error(f"Error processing page {page}: {str(e)}")
                 retries += 1
-    return bvid_list
+        return bvid_list
 
 def get_wx_from_text(text):
     wx_pattern = r'(?i)(?:wx|vx|v|微信|微)\s*[:：]\s*([a-zA-Z][a-zA-Z0-9_-]{5,19})'
@@ -1419,7 +1418,7 @@ def get_all_videos_by_mid(mid):
     return video_details
 
 def get_all_videos_by_mid_v2(mid):
-    bvid_list = get_all_bvid_list_by_mid(mid)
+    bvid_list = get_all_bvid_list_by_mid_v2(mid)
     video_details = get_video_details_by_bvid_list_v2(bvid_list)
     for video_detail in video_details:
         video_detail["uid"] = mid
