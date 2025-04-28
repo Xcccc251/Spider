@@ -1596,18 +1596,26 @@ def launch_script():
 
 router = APIRouter()
 
+LOCK = False
+
 @router.post("/invoke")
-@lock_fn(redis_client=get_redis(), get_lock_key=lambda: "scrawler:bilibili_scrawler", lock_timeout=2 * 60 * 60, nowait=True)
 async def invoke_api():
+    global LOCK
+    if LOCK:
+        message = f"❌ 脚本执行失败\n开始时间：{THIS_UPDATE_TIME}\n当前时间：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n错误信息：脚本正在执行中，稍后再试"
+        sendToFeishu(message)
+        return {"message": "脚本正在执行中，请稍后再试"}
+
     now = time.perf_counter()
     print("🚀 脚本开始执行")
+    LOCK  = True
     message = f"🚀 脚本开始执行\n当前时间：{THIS_UPDATE_TIME}"
     sendToFeishu(message)
     retries = 0
     error = ""
     while retries < 3:
         try:
-            main()
+            await asyncio.to_thread(main)
             message = f"✅ 脚本执行完成\n开始时间：{THIS_UPDATE_TIME}\n当前时间：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n本次执行更新了{THIS_UPDATE_CREATOR_NUM}个作者，{THIS_UPDATE_VIDEO_NUM}个作品\n耗时：{time.perf_counter() - now}秒,上传数据库总用时：{ALL_TRINO_TIME}秒"
             print(message)
             sendToFeishu(message)
@@ -1616,6 +1624,8 @@ async def invoke_api():
             error = str(e)
             print(error)
             retries += 1
+        finally:
+            LOCK = False
 
     message = f"❌ 脚本执行失败\n开始时间：{THIS_UPDATE_TIME}\n当前时间：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n耗时：{time.perf_counter() - now}秒\n错误信息：{error}"
     print(message)
