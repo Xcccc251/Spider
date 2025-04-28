@@ -155,20 +155,22 @@ def get_keyword_list_by_range_v2(access_token,spreadsheetToken,sheetId,start,end
             lists = response.json().get("data").get("valueRange").get("values")
             keyword_list = []
             cur_index = start
+            keyword_index = get_col_index(get_col(access_token,spreadsheetToken,sheetId,"keyword_basic"))
+            update_time_index = get_col_index(get_col(access_token, spreadsheetToken, sheetId, "update_time"))
             for list in lists:
-                if list[0] == None:
+                if list[keyword_index] == None:
                     cur_index += 1
                     continue
-                if list[0] == "":
+                if list[keyword_index] == "":
                     cur_index += 1
                     continue
-                if is_valid_datetime(list[3]):
+                if is_valid_datetime(list[update_time_index]):
                     cur_index += 1
                     continue
                 keyword = {
                     "row_id": cur_index,
-                    "keyword": str(list[0]),
-                    "update_time": str(list[3])
+                    "keyword": str(list[keyword_index]),
+                    "update_time": str(list[update_time_index])
                 }
                 keyword_list.append(keyword)
                 cur_index += 1
@@ -187,6 +189,8 @@ def get_date(date_str):
     # 提取日期部分并格式化为字符串
     return str(dt.strftime("%Y-%m-%d"))
 
+def get_col_index(col):
+    return ord(col) - ord('A')
 
 def get_max_col_index(access_token,spreadsheetToken,sheetId):
     retries = 0
@@ -226,7 +230,8 @@ def update_time_by_rowId(access_token,spreadsheetToken,sheetId,row_id,update_tim
                 "Authorization": f"Bearer {access_token}",
                 "Content-Type": "application/json; charset=utf-8"
             }
-            update_time_col_index = 'D'
+            # update_time_col_index = get_col(access_token, spreadsheetToken, sheetId, "update_time")
+            update_time_col_index = 'B'
             range = f"{sheetId}!{update_time_col_index}{row_id}:{update_time_col_index}{row_id}"
             json = {
                 "valueRange": {
@@ -347,18 +352,20 @@ def sendToFeishu(message):
 
 
 def main():
-    print(is_valid_datetime("2025-04-24 10:23:29"))
+    # print(is_valid_datetime("2025-04-24 10:23:29"))
     # sendToFeishu("test")
 
     # print(str(get_date("2025-04-24 10:23:29")))
-    # app_id = config.get("app_id")
-    # app_serect = config.get("app_serect")
-    # sheet_keyword_list = config.get("sheet_keyword_list")
-    # access_token = get_aenant_access_token(app_id, app_serect)
-    # node_token = config.get("node_token")
-    # app_token = get_app_token(access_token,node_token)
-    # # print(get_col(access_token,app_token,sheet_keyword_list,"update_time"))
-    # print(get_keyword_list_by_range_v2(access_token,app_token,sheet_keyword_list,2,100))
+    app_id = config.get("app_id")
+    app_serect = config.get("app_serect")
+    sheet_keyword_list = config.get("sheet_keyword_list")
+    access_token = get_aenant_access_token(app_id, app_serect)
+    node_token = config.get("node_token")
+    app_token = get_app_token(access_token,node_token)
 
+    # print(get_keyword_list_by_range_v2(access_token,app_token,sheet_keyword_list,2,100))
+    # print(get_col(access_token,app_token,sheet_keyword_list,"keyword_basic"))
+
+    update_time_by_rowId(access_token,app_token,sheet_keyword_list,"2","2025-04-24 10:23:29")
 if __name__ == "__main__":
     main()
