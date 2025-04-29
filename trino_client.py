@@ -204,135 +204,7 @@ def insert_bilibili_user_detail(up_detail):
     # presto_t.run_sync(sql, False, 'trino')
     run_sql_sync(sql)
 
-
-def insert_bilibili_user_detail_v2(up_detail):
-    presto_t = Presto()
-    gender = ""
-    if up_detail["sex"] == "女":
-        gender = "female"
-    elif up_detail["sex"] == "男":
-        gender = "male"
-    else:
-        gender = "unknown"
-
-    sql = f"""
-        INSERT INTO iceberg.dap_dw.koc_creators
-        VALUES
-        ('{str(datetime.now().date())}',
-        'bilibili',
-        '{up_detail["uid"]}',
-        '{up_detail["nick_name"].replace("'", "''")}',
-        '{up_detail["link"].replace("'", "''")}',
-        '{up_detail["avatar"].replace("'", "''")}',
-        '',
-        '',
-        '{up_detail["fans"]}',
-        '',
-        '',
-        '{gender}',
-        '{up_detail["register_date"]}',
-        DATE_TRUNC('second',CURRENT_TIMESTAMP),
-        DATE_TRUNC('second',CURRENT_TIMESTAMP))
-    """
-    presto_t.run_async(sql, False, 'trino')
-
-
-def insert_bilibili_video_detail(video_detail,up_detail):
-    presto_t = Presto()
-    gender = ""
-    if up_detail["sex"] == "女":
-        gender = "female"
-    elif up_detail["sex"] == "男":
-        gender = "male"
-    else:
-        gender = "unknown"
-
-    sql = f"""
-        INSERT INTO iceberg.dap_dw.koc_posts
-        VALUES
-        (
-        '{str(datetime.now().date())}',
-        'bilibili',
-        '{video_detail["uid"]}',
-        '{video_detail["bvid"]}',
-        '{video_detail["title"]}',
-        '{video_detail["video_link"]}',
-        '{video_detail["view"]}',
-        '{video_detail["like"]}',
-        '{video_detail["share"]}',
-        '{video_detail["reply"]}',
-        '0',
-        '0',
-        '{video_detail["favorite"]}',
-        '{video_detail["coin"]}',
-        '{video_detail["danmaku"]}',
-        '',
-        '',
-        '{up_detail["fans"]}',
-        '',
-        '',
-        '{gender}',
-        '{video_detail["pubdate"]}',
-        DATE_TRUNC('second',CURRENT_TIMESTAMP),
-        DATE_TRUNC('second',CURRENT_TIMESTAMP))
-    """
-    presto_t.run_sync(sql, False, 'trino')
-
-
-def insert_bilibili_video_details(video_details,up_detail):
-    presto_t = Presto()
-    gender = ""
-    if up_detail["sex"] == "女":
-        gender = "female"
-    elif up_detail["sex"] == "男":
-        gender = "male"
-    else:
-        gender = "unknown"
-
-    value_list = []
-    for video_detail in video_details:
-        value = f"""
-            (
-            '{str(datetime.now().date())}',
-            'bilibili',
-            '{video_detail["uid"]}',
-            '{video_detail["bvid"]}',
-            '{video_detail["title"]}',
-            '{video_detail["video_link"]}',
-            '{video_detail["view"]}',
-            '{video_detail["like"]}',
-            '{video_detail["share"]}',
-            '{video_detail["reply"]}',
-            '0',
-            '0',
-            '{video_detail["favorite"]}',
-            '{video_detail["coin"]}',
-            '{video_detail["danmaku"]}',
-            '',
-            '',
-            '{up_detail["fans"]}',
-            '',
-            '',
-            '{gender}',
-            '{video_detail["pubdate"]}',
-            DATE_TRUNC('second',CURRENT_TIMESTAMP),
-            DATE_TRUNC('second',CURRENT_TIMESTAMP))
-        """
-        value_list.append(value)
-
-    sql = f"""
-        INSERT INTO iceberg.dap_dw.koc_posts
-        VALUES
-        {",".join(value_list)}
-    """
-    presto_t.run_sync(sql, False, 'trino')
-
-
-def get_dt():
-    return str(datetime.now().date())
-
-
-def insert_bilibili_video_details_v2(video_details, up_detail):
+def insert_bilibili_video_details(video_details, up_detail):
     presto_t = Presto()
     gender = ""
     if up_detail["sex"] == "女":
@@ -389,16 +261,100 @@ def insert_bilibili_video_details_v2(video_details, up_detail):
             print(f"第{p}批已上传完成......")
             p += 1
 
-def get_creators_by_dt():
+
+def insert_douyin_user_detail(up_detail):
+    gender = "unknown"
+    sql = f"""
+        INSERT INTO iceberg.dap_dw.koc_creators
+        VALUES
+        ('{str(datetime.now().date())}',
+        'douyin',
+        '{up_detail["sec_uid"]}',
+        '{up_detail["nickname"].replace("'", "''")}',
+        '{up_detail["home_page_url"].replace("'", "''")}',
+        '{up_detail["avatar_url"].replace("'", "''")}',
+        '',
+        '{up_detail["ip_location"]}',
+        '{up_detail["follower_count"]}',
+        '',
+        '',
+        '{gender}',
+        '{up_detail["register_time"]}',
+        DATE_TRUNC('second',CURRENT_TIMESTAMP),
+        DATE_TRUNC('second',CURRENT_TIMESTAMP))
+    """
+    # presto_t.run_sync(sql, False, 'trino')
+    run_sql_sync(sql)
+
+def insert_douyin_video_details(video_details, user_detail):
+    gender = "unknown"
+    value_list = []
+    batch_size = 600
+    total_videos = len(video_details)
+
+    for i, video_detail in enumerate(video_details, 1):
+        value = f"""
+            (
+            '{str(datetime.now().date())}',
+            'douyin',
+            '{video_detail["sec_uid"]}',
+            '{video_detail["aweme_id"]}',
+            '{video_detail["title"].replace("'", "''")}',
+            '{video_detail["video_link"].replace("'", "''")}',
+            '0',
+            '{video_detail["like"]}',
+            '{video_detail["share"]}',
+            '{video_detail["comment"]}',
+            '0',
+            '0',
+            '{video_detail["collect"]}',
+            '0',
+            '0',
+            '',
+            '',
+            '{user_detail["follower_count"]}',
+            '',
+            '',
+            '{gender}',
+            '{video_detail["create_time"]}',
+            DATE_TRUNC('second',CURRENT_TIMESTAMP),
+            DATE_TRUNC('second',CURRENT_TIMESTAMP))
+        """
+        value_list.append(value)
+
+
+        if i % batch_size == 0 or i == total_videos:
+            sql = f"""
+                INSERT INTO iceberg.dap_dw.koc_posts
+                VALUES
+                {",".join(value_list)}
+            """
+            # presto_t.run_sync(sql, False, 'trino')
+            run_sql_sync(sql)
+            value_list = []  # 清空当前批次
+
+def get_creators_by_dt_bilibili():
     creator_id_list = []
     sql = f"""
         select creator_id from iceberg.dap_dw.koc_creators
-        where dt = '{get_dt()}'
+        where dt = '{get_dt()}' and media = 'bilibili'
     """
     rows = run_sql(sql)
     for row in rows:
         creator_id_list.append(row[0])
     return creator_id_list
+
+def get_creators_by_dt_douyin():
+    creator_id_list = []
+    sql = f"""
+        select creator_id from iceberg.dap_dw.koc_creators
+        where dt = '{get_dt()}' and media = 'douyin'
+    """
+    rows = run_sql(sql)
+    for row in rows:
+        creator_id_list.append(row[0])
+    return creator_id_list
+
 def is_added_by_mid(mid):
     presto_t = Presto()
     sql = f"""
@@ -412,15 +368,17 @@ def is_added_by_mid(mid):
         else:
             return False
 
+def get_dt():
+    return str(datetime.now().date())
+
+
 def main():
     # sql = "select * from iceberg.dap_dw.koc_posts where creator_id = '11073'"
     dt = get_dt()
-    print(is_added_by_mid('34840587'))
-    sql = f"delete from iceberg.dap_dw.koc_creators where dt = '{dt}' and creator_id = '34840587'"
+    sql = f"select count(*) from iceberg.dap_dw.koc_creators where dt = '{dt}'"
     rows = run_sql(sql)
-    print(is_added_by_mid('34840587'))
-    # for row in rows:
-    #     print(row)
+    for row in rows:
+        print(row)
     # sql = "select creator_id from iceberg.dap_dw.koc_creators"
     #
     # all_creator_id_list = []

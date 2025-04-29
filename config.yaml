@@ -4,18 +4,10 @@ scraping:
 app_id: 'cli_a768ce1d96ba100c'
 app_serect: 'ztTyLaRZQ4bpPVuDyzUfefZo5qHDWSZY'
 node_token: 'Aqzlw2TWki4P0LkZcLgcwylynrh'
-sheet_up_list: 'y1QigL'
-sheet_keyword_list: '3fd0be'
-
-#app_id_v2: 'cli_a77741ba7c7e900b'
-#app_serect_v2: '0RPybwkvnOXAutn9pPtW9gBzn4OJcRDX'
-#node_token_v2: 'MzfBwn3tmi2snaktqFocholnnDg'
-#sheet_keyword_list_v2: '23957f'
-
-#spreadsheet_token: 'PYIasZupyhVFQbtBYsXcHu8mnuf'
-#sheet_up_list: 'b70bfc'
-#sheet_keyword_list: 'SyfoVx'
-#sheet_keyword_list_v2: 'N41O6F'
+bilibili_sheet_up_list: 'y1QigL'
+bilibili_sheet_keyword_list: '3fd0be'
+douyin_sheet_up_list: 'i1PSbV'
+douyin_sheet_keyword_list: 'XDIbV1'
 
 
 redis:

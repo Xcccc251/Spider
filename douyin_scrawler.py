@@ -1,0 +1,587 @@
+import re
+import threading
+import time
+from datetime import datetime
+
+import requests
+from DrissionPage import ChromiumPage,WebPage
+from DrissionPage._configs.chromium_options import ChromiumOptions
+import yaml
+from requests.exceptions import ProxyError, Timeout, SSLError
+
+import feishu_api
+from start import logger, access_token, app_token, sheet_keyword_list_douyin, get_random_proxy, add_proxy_to_blacklist, \
+    THIS_UPDATE_TIME
+from trino_client import get_creators_by_dt_douyin, insert_douyin_user_detail, insert_douyin_video_details
+from utils import BogusManager
+
+DEFAULT_PARAMS = {
+    'device_platform': "webapp",
+    'aid': '6383',
+    'channel': 'channel_pc_web',
+    "pc_client_type": 1,
+    "version_code": "290100",
+    "version_name": "29.1.0",
+    "cookie_enabled": "true",
+    "screen_width": 1920,
+    "screen_height": 1080,
+    "browser_language": "zh-CN",
+    "browser_platform": "Win32",
+    "browser_name": "Chrome",
+    "browser_version":  "130.0.0.0",
+    "browser_online": "true",
+    "engine_name": "Blink",
+    "engine_version": "130.0.0.0",
+    "os_name": "Windows",
+    "os_version": "10",
+    "cpu_core_num": 12,
+    "device_memory":  8,
+    "platform": "PC",
+    "downlink": "10",
+    "effective_type": "4g",
+    "from_user_page": "1",
+    "locate_query": "false",
+    "need_time_list": "1",
+    "pc_libra_divert": "Windows",
+    "publish_video_strategy_type": "2",
+    "round_trip_time": "0",
+    "show_live_replay_strategy": "1",
+    "time_list_query": "0",
+    "whale_cut_token": "",
+    "update_version_code":  "170400",
+}
+
+with open(f"douyin_config.yaml", "r", encoding="utf-8") as f:
+    config_douyin = yaml.safe_load(f)
+
+
+def get_douyin_headers():
+    douyin_config = config_douyin["TokenManager"]["douyin"]
+    kwargs = {
+        "headers": {
+            "Accept-Language": douyin_config["headers"]["Accept-Language"],
+            "User-Agent": douyin_config["headers"]["User-Agent"],
+            "Referer": douyin_config["headers"]["Referer"],
+            "Cookie": douyin_config["headers"]["Cookie"],
+        },
+        "proxies": {"http://": douyin_config["proxies"]["http"], "https://": douyin_config["proxies"]["https"]},
+    }
+    return kwargs
+
+def get_search_id(keyword):
+    max_retries = 3
+    retries = 0
+    while retries < max_retries:
+        proxy = get_random_proxy()
+        logger.info(f"Using proxy: {proxy}")
+        try:
+            proxy_url = f"http://{proxy['ip']}:{proxy['port']}"
+            proxies = {'http': proxy_url, 'https': proxy_url}
+            kwargs = get_douyin_headers()
+            headers = kwargs["headers"]
+            url = "https://www.douyin.com/aweme/v1/web/search/item/"
+            params = {
+                'aid': '6383',
+                'channel': 'channel_pc_web',
+                'search_channel': 'aweme_video_web',
+                'enable_history': '1',
+                'keyword': keyword,
+                'search_source': 'normal_search',
+                'query_correct_type': '1',
+                'is_filter_search': '0',
+                'from_group_id': '',
+                'offset': 0,
+                'count': 10,
+                'need_filter_settings': '1',
+                'list_type': 'multi',
+                # 'search_id': '20250417110024B4284B3E2992B165E1E8',
+                'update_version_code': '170400',
+                'pc_client_type': '1',
+                'version_code': '190600',
+                'version_name': '19.6.0',
+                'cookie_enabled': 'true',
+                'screen_width': '1536',
+                'screen_height': '864',
+                'browser_language': 'zh-CN',
+                'browser_platform': 'Win32',
+                'browser_name': 'Edge',
+                'browser_version': '124.0.0.0',
+                'browser_online': 'true',
+                'engine_name': 'Blink',
+                'engine_version': '124.0.0.0',
+                'os_name': 'Windows',
+                'os_version': '10',
+                'cpu_core_num': '8',
+                'device_memory': '8',
+                'platform': 'PC',
+                'downlink': '10',
+                'effective_type': '4g',
+                'round_trip_time': '50',
+                'webid': '7372443638851700278',
+                'msToken': '_R4c-Yhg7pcsL1rLNy-fel-hfY4cycTP4SfwfwyqVIcTDPphTo2pjY5SQuppK4qTG1rzGa_YDATa7csKTogDfJbagoloAjHipeFXnhF1hooK5vYOpOyS8dca85xU7g==',
+                'a_bogus': 'mXmZMdzgdDfiDDWX5VcLfY3q6WB3Y/R30CPYMD2f7dVrng39HMOH9exoM3zvDpRjLG/lIeujy4hbO3KprQVHMZwf9W0L/252sESkKl5Q5xSSs1X9eghgJ0hwmkt5SMx2RvB-rOXgqwlHFmym09oHmhK4bIOwu3GMEE==',
+            }
+            headers["Cookie"] = COOKIES
+            response = requests.get(url, headers=headers, params=params, proxies=proxies)
+            logger.info(f"Response status code: {response.status_code}")
+            return response.json().get("log_pb").get("impr_id")
+        except ProxyError:
+            logger.error("代理连接失败，正在尝试使用其他代理...")
+            add_proxy_to_blacklist(proxy["ip"])
+            retries += 1
+
+def get_top100_posts_by_keyword(keyword):
+    post_list = []
+    page = 1
+    max_retries = 3
+    retries = 0
+    search_id = get_search_id(keyword)
+    HAS_MORE = True
+    while len(post_list) < 20 and HAS_MORE:
+        while retries < max_retries:
+            proxy = get_random_proxy()
+            logger.info(f"Using proxy: {proxy}")
+            try:
+                proxy_url = f"http://{proxy['ip']}:{proxy['port']}"
+                proxies = {'http': proxy_url, 'https': proxy_url}
+                kwargs = get_douyin_headers()
+                headers = kwargs["headers"]
+                url = "https://www.douyin.com/aweme/v1/web/search/item/"
+                params = {
+                    'aid': '6383',
+                    'channel': 'channel_pc_web',
+                    'search_channel': 'aweme_video_web',
+                    'enable_history': '1',
+                    'keyword': keyword,
+                    'sort_type': '1',
+                    'publish_time': '0',
+                    'search_source': 'tab_search',
+                    'query_correct_type': '1',
+                    'is_filter_search': '1',
+                    'from_group_id': '',
+                    'offset': 0 + page * 10,
+                    'count': 10,
+                    'need_filter_settings': '1',
+                    'list_type': 'multi',
+                    'search_id': search_id,
+                    'update_version_code': '170400',
+                    'pc_client_type': '1',
+                    'version_code': '190600',
+                    'version_name': '19.6.0',
+                    'cookie_enabled': 'true',
+                    'screen_width': '1536',
+                    'screen_height': '864',
+                    'browser_language': 'zh-CN',
+                    'browser_platform': 'Win32',
+                    'browser_name': 'Edge',
+                    'browser_version': '124.0.0.0',
+                    'browser_online': 'true',
+                    'engine_name': 'Blink',
+                    'engine_version': '124.0.0.0',
+                    'os_name': 'Windows',
+                    'os_version': '10',
+                    'cpu_core_num': '8',
+                    'device_memory': '8',
+                    'platform': 'PC',
+                    'downlink': '10',
+                    'effective_type': '4g',
+                    'round_trip_time': '50',
+                    'webid': '7372443638851700278',
+                }
+                a_bogus = BogusManager.ab_model_2_endpoint(params, kwargs["headers"]["User-Agent"])
+                params["a_bogus"] = a_bogus
+                headers["Cookie"] = COOKIES
+                print("------------------------------------")
+                print(f"offset:{params['offset']}")
+                print(f"search_id:{params['search_id']}")
+                response = requests.get(url, headers=headers, params=params, proxies=proxies,timeout=4)
+                logger.info(f"Response status code: {response.status_code}")
+                if response.json()["has_more"] == 0:
+                    HAS_MORE = False
+                    logger.info("没有更多数据了，结束请求")
+                    break
+                if len(response.json()["data"]) == 0:
+                    logger.info("Search id 失效，重新获取......")
+                    search_id = get_search_id(keyword)
+                    continue
+                for post in response.json()["data"]:
+                    cur = {
+                        "desc": post["aweme_info"]["desc"],
+                        "aweme_type": post["aweme_info"]["aweme_type"],
+                        "nickname": post["aweme_info"]["author"]["nickname"],
+                        "sec_uid": post["aweme_info"]["author"]["sec_uid"],
+                        "statistics": post["aweme_info"]["statistics"],
+                    }
+                    post_list.append(cur)
+                print(len(post_list))
+                print("------------------------------------")
+                page += 1
+                break
+            except (ProxyError, ConnectionError, Timeout, SSLError) as e:
+                logger.warning(f"Proxy connection failed ({type(e).__name__}): {str(e)}")
+                add_proxy_to_blacklist(proxy["ip"])
+                retries += 1
+                time.sleep(1)  # 失败后等待1秒再重试
+
+            except Exception as e:
+                logger.error(f"Unexpected error: {str(e)}", exc_info=True)
+                break
+    print(len(post_list))
+    return post_list[:100]
+
+
+def get_top100_authors_by_keyword(keyword):
+    posts_list = get_top100_posts_by_keyword(keyword)
+    authors_dict = {}
+    for post in posts_list:
+        sec_uid = post.get("sec_uid")
+        authors_dict[sec_uid] = {
+            'sec_uid' : sec_uid,
+            "nickname" : post.get("nickname"),
+        }
+    print(authors_dict.values())
+    return list(authors_dict.values())
+
+COOKIES = ""
+COOKIES_LOCK = threading.Lock()
+UPDATE_COOKIES_TIME = 3 * 60
+
+
+TTWID = ""
+TTWID_LOCK = threading.Lock()
+
+def gen_ttwid() -> str:
+    global TTWID
+    logger.info("更新ttwid中 ......")
+    retries = 0
+    max_retries = 3
+    while retries < 3:
+        proxy = get_random_proxy()
+        logger.info(f"Attempt {retries + 1}/{max_retries} with proxy: {proxy}")
+        try:
+            proxy_url = f"http://{proxy['ip']}:{proxy['port']}"
+            proxies = {'http': proxy_url, 'https': proxy_url}
+            headers = {
+                "User-Agent": "Mozilla/5.0 (Linux; Android 13; SM-G981B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/116.0.0.0 Mobile Safari/537.36",
+            }
+            url = config_douyin["TokenManager"]["douyin"]["ttwid"]["url"]
+            data = config_douyin["TokenManager"]["douyin"]["ttwid"]["data"]
+            response = requests.post(url, headers=headers, data=data, proxies=proxies)
+            logger.info(f"Response status code: {response.status_code}")
+            with TTWID_LOCK:
+                TTWID = response.cookies["ttwid"]
+            logger.info(f"获取ttwid成功: {TTWID}")
+            return TTWID
+
+        except Exception as e:
+            logger.error(f"获取ttwid时出错: {e}")
+            retries += 1
+            time.sleep(5)
+            continue
+
+
+def get_cookies():
+    logger.info("Update Cookies ...")
+    global COOKIES
+    options = ChromiumOptions()
+    options.headless()
+    options.set_argument('--disable-blink-features=AutomationControlled')
+    dp = ChromiumPage(addr_or_opts=options)
+    dp.get("https://www.douyin.com")
+    runCookies = ""
+    for data in dp.cookies():
+        if data['name'] == "ttwid":
+            ttwid = gen_ttwid()
+            runCookies += "ttwid=" + ttwid + "; "
+            continue
+        runCookies += data['name'] + "=" + data['value'] + "; "
+    with COOKIES_LOCK:
+        COOKIES = runCookies
+    return runCookies
+
+def get_douyin_user_info_v2(sec_uid):
+    retries = 0
+    max_retries = 3
+    while retries < max_retries:
+        proxy = get_random_proxy()
+        logger.info(f"Attempt {retries + 1}/{max_retries} with proxy: {proxy}")
+        try:
+            proxy_url = f"http://{proxy['ip']}:{proxy['port']}"
+            proxies = {'http': proxy_url, 'https': proxy_url}
+            kwargs = get_douyin_headers()
+            headers = kwargs["headers"]
+            headers["User-Agent"] = "Mozilla/5.0 (Linux; Android 13; SM-G981B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/116.0.0.0 Mobile Safari/537.36"
+
+            search_url = "https://www.douyin.com/aweme/v1/web/user/profile/other/"
+            params = {
+                "aid": "6383",
+                "channel": "channel_pc_web",
+                "sec_user_id": sec_uid,
+                "search_channel": "user",
+                "offset": "0",
+                "count": "10",
+                "publish_video_strategy_type": "2",
+                "version_code": "170400",
+                "version_name": "17.4.0"
+            }
+            headers["Cookie"] = COOKIES
+            response = requests.get(search_url, headers=headers, params=params, proxies=proxies,timeout=4)
+            logger.info(f"Response status code: {response.status_code}")
+            response.raise_for_status()
+            data = response.json()
+            user_info = {
+                "sec_uid": sec_uid,
+                "aweme_count": data["user"]["aweme_count"],
+                "nickname": data["user"]["nickname"],
+                "ip_location": parse_ip_location(data["user"]["ip_location"]),
+                "gender": 0,
+                "follower_count": data["user"]["mplatform_followers_count"],
+                "register_time": get_register_time_by_sec_uid(sec_uid),
+                "avatar_url": data["user"]["avatar_300x300"]["url_list"][0],
+                "signature": data["user"]["signature"],
+                "home_page_url": f"https://www.douyin.com/user/{sec_uid}"
+            }
+
+            print(user_info)
+            return user_info
+        except (ProxyError, ConnectionError, Timeout, SSLError) as e:
+            logger.warning(f"Proxy connection failed ({type(e).__name__}): {str(e)}")
+            add_proxy_to_blacklist(proxy["ip"])
+            retries += 1
+
+        except Exception as e:
+            logger.error(f"Unexpected error: {str(e)}", exc_info=True)
+            break
+    return {}
+
+def get_register_time_by_sec_uid(sec_uid):
+    max_retries = 3
+    retries = 0
+    while retries < max_retries:
+        proxy = get_random_proxy()
+        logger.info(f"Attempt {retries + 1}/{max_retries} with proxy: {proxy}")
+        try:
+            kwargs = get_douyin_headers()
+            headers = kwargs["headers"]
+            proxy_url = f"http://{proxy['ip']}:{proxy['port']}"
+            proxies = {'http': proxy_url, 'https': proxy_url}
+            headers = {
+                "User-Agent": "Mozilla/5.0 (Linux; Android 13; SM-G981B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/116.0.0.0 Mobile Safari/537.36",
+            }
+            url = "https://www.douyin.com/aweme/v1/web/aweme/post"
+            now_timestamp = str(int(datetime.now().timestamp() * 1000))
+            params = {
+                "max_cursor": 0,
+                "aid": "6383",
+                "sec_user_id": sec_uid,
+                "count": 30,
+                "forward_anchor_cursor": '1362275200000',
+                "forward_end_cursor": now_timestamp,
+                "publish_video_strategy_type": "2",
+            }
+
+
+            a_bogus = BogusManager.ab_model_2_endpoint(params, kwargs["headers"]["User-Agent"])
+            params["a_bogus"] = a_bogus
+            headers["Cookie"] = COOKIES
+
+
+            response = requests.get(url, headers=headers, params=params, proxies=proxies,timeout=4)
+            logger.info(f"Response status code: {response.status_code}")
+            if len(response.json()["aweme_list"]) > 0:
+                for item in reversed(response.json()["aweme_list"]):
+                    if item["create_time"]:
+                        return time_stamp_to_datetime(item["create_time"])
+            return ""
+        except (ProxyError, ConnectionError, Timeout, SSLError) as e:
+            logger.warning(f"Proxy connection failed ({type(e).__name__}): {str(e)}")
+            add_proxy_to_blacklist(proxy["ip"])
+            retries += 1
+
+        except Exception as e:
+            logger.error(f"Unexpected error: {str(e)}", exc_info=True)
+            break
+    return ""
+
+
+def time_stamp_to_datetime(time_stamp):
+    """
+    将时间戳转换为日期时间
+    """
+    return time.strftime("%Y-%m-%d %H:%M:%S", time.localtime(time_stamp))
+
+
+
+def parse_ip_location(input_str):
+    if not input_str:
+        return None
+    # 匹配 "IP属地：" 或 "IP属地:" 后的内容，兼容中英文冒号和空格
+    match = re.search(r'IP属地[：:]\s*(.*)', input_str)
+    return match.group(1).strip() if match else None
+
+
+def get_authors_douyin(authors):
+    author_list = []
+    creator_id_list = get_creators_by_dt_douyin()
+    for author in authors:
+        if str(author["sec_uid"]) in creator_id_list:
+            continue
+        author_list.append(author)
+    return author_list
+
+def get_video_link(sec_uid,aweme_id):
+    return f"https://www.douyin.com/user/{sec_uid}?modal_id={aweme_id}"
+
+
+
+
+def get_posts_by_sec_uid(sec_uid):
+    video_list = []
+    max_cursor = 0
+    has_more = 1
+    max_retries = 3
+    retries = 0
+    while has_more == 1:
+        while retries < max_retries:
+            proxy = get_random_proxy()
+            logger.info(f"Using proxy: {proxy}")
+            try:
+                proxy_url = f"http://{proxy['ip']}:{proxy['port']}"
+                proxies = {'http': proxy_url, 'https': proxy_url}
+                kwargs = get_douyin_headers()
+                headers = kwargs["headers"]
+                url = "https://www.douyin.com/aweme/v1/web/aweme/post"
+                params = DEFAULT_PARAMS
+                params["sec_user_id"] = sec_uid
+                params["max_cursor"] = max_cursor
+                params["count"] = 20
+                # params["msToken"] = '_Pi5TfZSDCvnFo-buA34qoP5JqaR6zAm-K9HRh52GmTASgLMegWAFzOFQy9hg5bldgdfelxcyE0uH1MbjQ-_RzCUKLU6JGtmGkirGy2T1Z73pFlaEKKrqIc6KpD99WZzR0k_B0Q-QwcX-8O-8FHR1pNumB-7razfU59FqeLwJJXWi4_k0rUkn_g='
+                a_bogus = BogusManager.ab_model_2_endpoint(params, kwargs["headers"]["User-Agent"])
+                params["a_bogus"] = a_bogus
+                headers["Cookie"] = COOKIES
+
+                response = requests.get(url, headers=headers, params=params, proxies=proxies,timeout=4)
+                logger.info(f"Response status code: {response.status_code}")
+
+                result = response.json()
+                max_cursor = result["max_cursor"]
+                has_more = result["has_more"]
+                print(has_more)
+                length = len(result["aweme_list"])
+                print(f"{length} videos found")
+                for video in result["aweme_list"]:
+                    aweme_id = video["aweme_id"]
+                    title = video["desc"]
+                    like = video["statistics"]["digg_count"]
+                    collect = video["statistics"]["collect_count"]
+                    share = video["statistics"]["share_count"]
+                    comment = video["statistics"]["comment_count"]
+                    play_count = video["statistics"]["play_count"]
+                    create_time = time_stamp_to_datetime(video["create_time"])
+                    cur_post = {
+                        "sec_uid": sec_uid,
+                        "aweme_id": aweme_id,
+                        "title": title,
+                        "like": like,
+                        "collect": collect,
+                        "share": share,
+                        "comment": comment,
+                        "play_count": play_count,
+                        "video_link": get_video_link(sec_uid, aweme_id),
+                        "create_time": create_time
+                    }
+                    video_list.append(cur_post)
+                break
+            except (ProxyError, ConnectionError, Timeout, SSLError) as e:
+                logger.warning(f"Proxy connection failed ({type(e).__name__}): {str(e)}")
+                add_proxy_to_blacklist(proxy["ip"])
+                retries += 1
+            except Exception as e:
+                logger.error(f"Unexpected error: {str(e)}", exc_info=True)
+                time.sleep(5)
+                retries  += 1
+    return video_list
+
+
+THIS_UPDATE_KEYWORD_NUM_DY = 0
+THIS_UPDATE_CREATOR_NUM_DY = 0
+THIS_UPDATE_VIDEO_NUM_DY = 0
+
+def task_keyword_list_douyin():
+    global THIS_UPDATE_KEYWORD_NUM_DY
+    global THIS_UPDATE_CREATOR_NUM_DY
+    global THIS_UPDATE_VIDEO_NUM_DY
+    start = 2
+    end = 100
+    keyword_list = feishu_api.get_keyword_list_by_range_douyin(access_token, app_token, sheet_keyword_list_douyin, start, end)
+    if len(keyword_list) == 0:
+        logger.info("没有需要查询的关键词")
+        return
+    while len(keyword_list) > 0:
+        print(keyword_list)
+        for row in keyword_list:
+            keyword = row["keyword"]
+            logger.info(f"正在查询: {keyword}")
+            author_list = get_top100_authors_by_keyword(keyword)
+            authors = get_authors_douyin(author_list)
+            logger.info(f"需要查询 {len(authors)} 个作者")
+            print(authors)
+            index = 1
+            for author in authors:
+                sec_uid = author["sec_uid"]
+                logger.info(f"正在查询第{index}个作者...... {index}/{len(authors)}")
+                THIS_UPDATE_CREATOR_NUM_DY += 1
+                index = index + 1
+                logger.info(f"Starting to get user detail,sec_uid:{sec_uid}")
+                user_detail = get_douyin_user_info_v2(sec_uid)
+                logger.info("用户信息查询完毕，上传数据库......")
+                insert_douyin_user_detail(user_detail)
+                video_details = get_posts_by_sec_uid(sec_uid)
+                logger.info("视频列表查询完毕，上传数据库......")
+                THIS_UPDATE_VIDEO_NUM_DY += len(video_details)
+                insert_douyin_video_details(video_details, user_detail)
+            logger.info(f"Keyword : {keyword} Done.")
+            feishu_api.update_time_by_rowId(access_token, app_token, sheet_keyword_list_douyin, row["row_id"], THIS_UPDATE_TIME)
+        start = end + 1
+        end = end + 100
+        keyword_list = feishu_api.get_key_list_by_range(access_token, app_token, sheet_keyword_list_douyin, start, end)
+
+
+def update_cookies():
+    global COOKIES
+    while not STOP_THREAD:
+        logger.info("Update Cookies ...")
+        global COOKIES
+        options = ChromiumOptions()
+        options.headless()
+        options.set_argument('--disable-blink-features=AutomationControlled')
+        dp = ChromiumPage(addr_or_opts=options)
+        dp.get("https://www.douyin.com")
+        runCookies = ""
+        for data in dp.cookies():
+            if data['name'] == "ttwid":
+                ttwid = gen_ttwid()
+                runCookies += "ttwid=" + ttwid + "; "
+                continue
+            runCookies += data['name'] + "=" + data['value'] + "; "
+        with COOKIES_LOCK:
+            COOKIES = runCookies
+        print(f"Update Cookies Success:{runCookies}")
+        time.sleep(UPDATE_COOKIES_TIME)
+    logger.info("Update Douyin Cookies Thread Stop")
+
+STOP_THREAD = False
+
+def thread_back():
+    update_douyin_cookies_thread = threading.Thread(target=update_cookies)
+    update_douyin_cookies_thread.start()
+
+def task_douyin():
+    global STOP_THREAD
+    thread_back()
+    task_keyword_list_douyin()
+    STOP_THREAD = True
+
+
+# if __name__ == "__main__":
+#     task_douyin()

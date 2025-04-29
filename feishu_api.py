@@ -136,7 +136,7 @@ def is_valid_datetime(input_str) -> bool:
         return False
 
 
-def get_keyword_list_by_range_v2(access_token,spreadsheetToken,sheetId,start,end):
+def get_keyword_list_by_range_bilibili(access_token,spreadsheetToken,sheetId,start,end):
     retries = 0
     while retries < 3:
         try:
@@ -179,6 +179,52 @@ def get_keyword_list_by_range_v2(access_token,spreadsheetToken,sheetId,start,end
         except Exception as e:
             print(e)
             retries += 1
+
+
+def get_keyword_list_by_range_douyin(access_token,spreadsheetToken,sheetId,start,end):
+    retries = 0
+    while retries < 3:
+        try:
+            headers = {
+                "Authorization": f"Bearer {access_token}",
+                "Content-Type": "application/json; charset=utf-8"
+            }
+            max_col_index = get_max_col_index(access_token, spreadsheetToken, sheetId)
+            range = f"{sheetId}!A{start}:{max_col_index}{end}"
+            response = requests.get(
+                f"https://open.feishu.cn/open-apis/sheets/v2/spreadsheets/{spreadsheetToken}/values/{range}",
+                headers=headers,
+                # params=params,
+                timeout=10
+            )
+            lists = response.json().get("data").get("valueRange").get("values")
+            keyword_list = []
+            cur_index = start
+            keyword_index = get_col_index(get_col(access_token,spreadsheetToken,sheetId,"keyword"))
+            update_time_index = get_col_index(get_col(access_token, spreadsheetToken, sheetId, "update_time"))
+            for list in lists:
+                if list[keyword_index] == None:
+                    cur_index += 1
+                    continue
+                if list[keyword_index] == "":
+                    cur_index += 1
+                    continue
+                if is_valid_datetime(list[update_time_index]):
+                    cur_index += 1
+                    continue
+                keyword = {
+                    "row_id": cur_index,
+                    "keyword": str(list[keyword_index]),
+                    "update_time": str(list[update_time_index])
+                }
+                keyword_list.append(keyword)
+                cur_index += 1
+
+            return keyword_list
+        except Exception as e:
+            print(e)
+            retries += 1
+
 
 def get_dt():
     return str(datetime.now().date())
