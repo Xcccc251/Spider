@@ -10,8 +10,9 @@ import yaml
 from requests.exceptions import ProxyError, Timeout, SSLError
 
 import feishu_api
-from start import logger, access_token, app_token, sheet_keyword_list_douyin, get_random_proxy, add_proxy_to_blacklist, \
-    THIS_UPDATE_TIME
+from oss import OSSManager, get_token
+from start import get_random_proxy, logger, add_proxy_to_blacklist, config
+
 from trino_client import get_creators_by_dt_douyin, insert_douyin_user_detail, insert_douyin_video_details
 from utils import BogusManager
 
@@ -547,6 +548,56 @@ def task_keyword_list_douyin():
         keyword_list = feishu_api.get_key_list_by_range(access_token, app_token, sheet_keyword_list_douyin, start, end)
 
 
+
+sheet_keyword_list_bilibili = config.get("bilibili_sheet_keyword_list")
+sheet_keyword_list_douyin = config.get("douyin_sheet_keyword_list")
+node_token = config.get("node_token")
+app_id = config.get("app_id")
+app_serect = config.get("app_serect")
+access_token = feishu_api.get_aenant_access_token(app_id,app_serect)
+app_token = feishu_api.get_app_token(access_token, node_token)
+FEISHU_UPDATE_INTERVAL = 5 * 60
+FEISHU_LOCK = threading.Lock()
+
+def update_feishu_token():
+    global access_token
+    global app_token
+    while not STOP_THREAD:
+        time.sleep(FEISHU_UPDATE_INTERVAL)
+        try:
+            with FEISHU_LOCK:
+                access_token = feishu_api.get_aenant_access_token(app_id, app_serect)
+                app_token = feishu_api.get_app_token(access_token, node_token)
+            logger.info("Feishu Token updated")
+        except Exception as e:
+            logger.error(f"更新Feishu token时出错: {e}")
+
+
+
+
+oss_manager = OSSManager(get_token())
+oss_lock = threading.Lock()
+OSS_MANAGER_UPDATE_INTERVAL = 5*60
+
+def update_oss_manager():
+    global oss_manager
+    while not STOP_THREAD:
+        time.sleep(OSS_MANAGER_UPDATE_INTERVAL)
+        if STOP_THREAD:
+            break
+        try:
+            token = get_token()
+            with oss_lock:
+                oss_manager = OSSManager(token)
+            logger.info("OSS manager updated")
+        except Exception as e:
+            logger.error(f"更新OSS manager时出错: {e}")
+    logger.info("OSS manager update thread stopped")
+
+THIS_REQUEST_TIME = str(datetime.now().date()) + "-" +str(int(time.time()))
+
+THIS_UPDATE_TIME = str(datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
+
 def update_cookies():
     global COOKIES
     while not STOP_THREAD:
@@ -572,16 +623,22 @@ def update_cookies():
 
 STOP_THREAD = False
 
-def thread_back():
+def thread_update():
     update_douyin_cookies_thread = threading.Thread(target=update_cookies)
     update_douyin_cookies_thread.start()
 
+    oss_manager_update_thread = threading.Thread(target=update_oss_manager, daemon=True)
+    oss_manager_update_thread.start()
+
+    feishu_token_update_thread = threading.Thread(target=update_feishu_token, daemon=True)
+    feishu_token_update_thread.start()
+
 def task_douyin():
     global STOP_THREAD
-    thread_back()
+    thread_update()
     task_keyword_list_douyin()
     STOP_THREAD = True
 
 
-# if __name__ == "__main__":
-#     task_douyin()
+if __name__ == "__main__":
+    task_douyin()

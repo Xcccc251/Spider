@@ -19,16 +19,12 @@ LOCK = False
 
 
 async def bilibili_t(now):
-    message = f"🚀 BiliBili脚本开始执行\n当前时间：{THIS_UPDATE_TIME}"
-    sendToFeishu(message)
     await asyncio.to_thread(task_bilibili)
     message = f"✅ BiliBili脚本执行完成\n开始时间：{THIS_UPDATE_TIME}\n当前时间：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n本次执行更新了{THIS_UPDATE_CREATOR_NUM}个作者，{THIS_UPDATE_VIDEO_NUM}个作品\n耗时：{time.perf_counter() - now}秒,上传数据库总用时：{ALL_TRINO_TIME_BILIBILI}秒"
     print(message)
     sendToFeishu(message)
 
 async def douyin_t(now):
-    message = f"🚀 DouYin脚本开始执行\n当前时间：{THIS_UPDATE_TIME}"
-    sendToFeishu(message)
     await asyncio.to_thread(task_douyin)
     message = f"✅ DouYin脚本执行完成\n开始时间：{THIS_UPDATE_TIME}\n当前时间：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n本次执行更新了{THIS_UPDATE_CREATOR_NUM_DY}个作者，{THIS_UPDATE_VIDEO_NUM_DY}个作品\n耗时：{time.perf_counter() - now}秒"
     print(message)
@@ -48,8 +44,12 @@ async def invoke_api():
     error = ""
     while retries < 3:
         try:
+            message = f"🚀 BiliBili脚本开始执行\n当前时间：{THIS_UPDATE_TIME}"
+            sendToFeishu(message)
             await bilibili_t(now)
             now = time.perf_counter()
+            message = f"🚀 DouYin脚本开始执行\n当前时间：{THIS_UPDATE_TIME}"
+            sendToFeishu(message)
             await douyin_t(now)
             return
         except Exception as e:

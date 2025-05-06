@@ -59,7 +59,7 @@ def get_token():
     }
     json = {
         "role": "acs:ram::1493683880260647:role/ad-web-scraper",
-        "expiretime": "36000",
+        "expiretime": "3600",
     }
     response = requests.get("https://ad-yunwei-tools.lilith.com/get-sts-token", headers=headers,json=json,timeout=5)
     if response.status_code == 200:

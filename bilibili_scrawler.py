@@ -10,8 +10,8 @@ from requests.exceptions import ProxyError, Timeout, SSLError
 from datetime import datetime, timedelta
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import feishu_api
-from start import access_token, app_token, sheet_keyword_list_bilibili, logger, get_random_proxy, \
-    add_proxy_to_blacklist, THIS_UPDATE_TIME, oss_lock, oss_manager, THIS_REQUEST_TIME, thread_update
+from oss import OSSManager, get_token
+from start import STOP_EVENT, logger, config, add_proxy_to_blacklist, get_random_proxy
 from trino_client import get_creators_by_dt_bilibili, insert_bilibili_user_detail,  \
     insert_bilibili_video_details
 import urllib
@@ -940,10 +940,74 @@ def is_valid_up(mid):
     else:
         return True
 
+STOP_THREAD = False
+
+
+def thread_update():
+    oss_manager_update_thread = threading.Thread(target=update_oss_manager, daemon=True)
+    oss_manager_update_thread.start()
+
+    feishu_token_update_thread = threading.Thread(target=update_feishu_token, daemon=True)
+    feishu_token_update_thread.start()
+
+
+
+sheet_keyword_list_bilibili = config.get("bilibili_sheet_keyword_list")
+sheet_keyword_list_douyin = config.get("douyin_sheet_keyword_list")
+node_token = config.get("node_token")
+app_id = config.get("app_id")
+app_serect = config.get("app_serect")
+access_token = feishu_api.get_aenant_access_token(app_id,app_serect)
+app_token = feishu_api.get_app_token(access_token, node_token)
+FEISHU_UPDATE_INTERVAL = 5 * 60
+FEISHU_LOCK = threading.Lock()
+
+def update_feishu_token():
+    global access_token
+    global app_token
+    while not STOP_THREAD:
+        time.sleep(FEISHU_UPDATE_INTERVAL)
+        try:
+            with FEISHU_LOCK:
+                access_token = feishu_api.get_aenant_access_token(app_id, app_serect)
+                app_token = feishu_api.get_app_token(access_token, node_token)
+            logger.info("Feishu Token updated")
+        except Exception as e:
+            logger.error(f"更新Feishu token时出错: {e}")
+
+
+
+
+oss_manager = OSSManager(get_token())
+oss_lock = threading.Lock()
+OSS_MANAGER_UPDATE_INTERVAL = 5*60
+
+def update_oss_manager():
+    global oss_manager
+    while not STOP_THREAD:
+        time.sleep(OSS_MANAGER_UPDATE_INTERVAL)
+        if STOP_THREAD:
+            break
+        try:
+            token = get_token()
+            with oss_lock:
+                oss_manager = OSSManager(token)
+            logger.info("OSS manager updated")
+        except Exception as e:
+            logger.error(f"更新OSS manager时出错: {e}")
+    logger.info("OSS manager update thread stopped")
+
+THIS_REQUEST_TIME = str(datetime.now().date()) + "-" +str(int(time.time()))
+
+THIS_UPDATE_TIME = str(datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
+
 
 def task_bilibili():
+    global STOP_THREAD
     thread_update()
     task_keyword_list_bilibili()
 
-# if __name__ == "__main__":
-#     task_bilibili()
+    STOP_THREAD = True
+
+if __name__ == "__main__":
+    task_bilibili()
