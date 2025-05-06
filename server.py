@@ -9,7 +9,7 @@ from bilibili_scrawler import task_bilibili, THIS_UPDATE_CREATOR_NUM, THIS_UPDAT
 from douyin_scrawler import task_douyin, THIS_UPDATE_CREATOR_NUM_DY, THIS_UPDATE_VIDEO_NUM_DY
 from feishu_api import sendToFeishu
 from redis_util import delete_lock
-from start import THIS_UPDATE_TIME, THIS_REQUEST_TIME
+from bilibili_scrawler import THIS_UPDATE_TIME, THIS_REQUEST_TIME
 
 ISOK = False
 

@@ -11,7 +11,8 @@ from datetime import datetime, timedelta
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import feishu_api
 from oss import OSSManager, get_token
-from start import STOP_EVENT, logger, config, add_proxy_to_blacklist, get_random_proxy
+from start import STOP_EVENT, logger, config, add_proxy_to_blacklist, get_random_proxy, THIS_UPDATE_TIME, \
+    THIS_REQUEST_TIME
 from trino_client import get_creators_by_dt_bilibili, insert_bilibili_user_detail,  \
     insert_bilibili_video_details
 import urllib
@@ -880,7 +881,6 @@ def task_keyword_list_bilibili():
                 logger.info(f"正在查询第{index}个作者...... {index}/{len(authors)}")
                 index = index + 1
                 if not is_valid_up(mid):
-                    index = index + 1
                     continue
                 logger.info(f"Starting to get up detail,mid:{mid}")
                 up_detail = get_up_detail_by_mid(mid)
@@ -997,9 +997,7 @@ def update_oss_manager():
             logger.error(f"更新OSS manager时出错: {e}")
     logger.info("OSS manager update thread stopped")
 
-THIS_REQUEST_TIME = str(datetime.now().date()) + "-" +str(int(time.time()))
 
-THIS_UPDATE_TIME = str(datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
 
 
 def task_bilibili():

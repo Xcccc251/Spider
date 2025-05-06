@@ -11,7 +11,7 @@ from requests.exceptions import ProxyError, Timeout, SSLError
 
 import feishu_api
 from oss import OSSManager, get_token
-from start import get_random_proxy, logger, add_proxy_to_blacklist, config
+from start import get_random_proxy, logger, add_proxy_to_blacklist, config, THIS_UPDATE_TIME
 
 from trino_client import get_creators_by_dt_douyin, insert_douyin_user_detail, insert_douyin_video_details
 from utils import BogusManager
@@ -594,9 +594,6 @@ def update_oss_manager():
             logger.error(f"更新OSS manager时出错: {e}")
     logger.info("OSS manager update thread stopped")
 
-THIS_REQUEST_TIME = str(datetime.now().date()) + "-" +str(int(time.time()))
-
-THIS_UPDATE_TIME = str(datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
 
 def update_cookies():
     global COOKIES
