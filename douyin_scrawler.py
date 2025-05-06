@@ -442,7 +442,7 @@ def get_posts_by_sec_uid(sec_uid):
     has_more = 1
     max_retries = 3
     retries = 0
-    while has_more == 1:
+    while has_more == 1 and len(video_list) < 500:
         while retries < max_retries:
             proxy = get_random_proxy()
             logger.info(f"Using proxy: {proxy}")
