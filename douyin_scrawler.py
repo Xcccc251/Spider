@@ -1,7 +1,7 @@
 import re
 import threading
 import time
-from datetime import datetime
+from datetime import datetime, timedelta
 
 import requests
 from DrissionPage import ChromiumPage,WebPage
@@ -504,6 +504,73 @@ def get_posts_by_sec_uid(sec_uid):
     return video_list
 
 
+def get_first_post_by_sec_uid(sec_uid):
+    max_cursor = 0
+    has_more = 1
+    max_retries = 3
+    retries = 0
+    while has_more == 1:
+        while retries < max_retries:
+            proxy = get_random_proxy()
+            logger.info(f"Using proxy: {proxy}")
+            try:
+                proxy_url = f"http://{proxy['ip']}:{proxy['port']}"
+                proxies = {'http': proxy_url, 'https': proxy_url}
+                kwargs = get_douyin_headers()
+                headers = kwargs["headers"]
+                url = "https://www.douyin.com/aweme/v1/web/aweme/post"
+                params = DEFAULT_PARAMS
+                params["sec_user_id"] = sec_uid
+                params["max_cursor"] = max_cursor
+                params["count"] = 20
+                # params["msToken"] = '_Pi5TfZSDCvnFo-buA34qoP5JqaR6zAm-K9HRh52GmTASgLMegWAFzOFQy9hg5bldgdfelxcyE0uH1MbjQ-_RzCUKLU6JGtmGkirGy2T1Z73pFlaEKKrqIc6KpD99WZzR0k_B0Q-QwcX-8O-8FHR1pNumB-7razfU59FqeLwJJXWi4_k0rUkn_g='
+                a_bogus = BogusManager.ab_model_2_endpoint(params, kwargs["headers"]["User-Agent"])
+                params["a_bogus"] = a_bogus
+                headers["Cookie"] = COOKIES
+
+                response = requests.get(url, headers=headers, params=params, proxies=proxies,timeout=4)
+                logger.info(f"Response status code: {response.status_code}")
+
+                result = response.json()
+                max_cursor = result["max_cursor"]
+                has_more = result["has_more"]
+                print(has_more)
+                length = len(result["aweme_list"])
+                print(f"{length} videos found")
+                for video in result["aweme_list"]:
+                    aweme_id = video["aweme_id"]
+                    title = video["desc"]
+                    like = video["statistics"]["digg_count"]
+                    collect = video["statistics"]["collect_count"]
+                    share = video["statistics"]["share_count"]
+                    comment = video["statistics"]["comment_count"]
+                    play_count = video["statistics"]["play_count"]
+                    create_time = time_stamp_to_datetime(video["create_time"])
+                    cur_post = {
+                        "sec_uid": sec_uid,
+                        "aweme_id": aweme_id,
+                        "title": title,
+                        "like": like,
+                        "collect": collect,
+                        "share": share,
+                        "comment": comment,
+                        "play_count": play_count,
+                        "video_link": get_video_link(sec_uid, aweme_id),
+                        "create_time": create_time
+                    }
+                    return cur_post
+            except (ProxyError, ConnectionError, Timeout, SSLError) as e:
+                logger.warning(f"Proxy connection failed ({type(e).__name__}): {str(e)}")
+                add_proxy_to_blacklist(proxy["ip"])
+                retries += 1
+            except Exception as e:
+                logger.error(f"Unexpected error: {str(e)}", exc_info=True)
+                time.sleep(5)
+                retries  += 1
+        return {}
+    return {}
+
+
 THIS_UPDATE_KEYWORD_NUM_DY = 0
 THIS_UPDATE_CREATOR_NUM_DY = 0
 THIS_UPDATE_VIDEO_NUM_DY = 0
@@ -530,9 +597,13 @@ def task_keyword_list_douyin():
             index = 1
             for author in authors:
                 sec_uid = author["sec_uid"]
+
                 logger.info(f"正在查询第{index}个作者...... {index}/{len(authors)}")
                 THIS_UPDATE_CREATOR_NUM_DY += 1
                 index = index + 1
+
+                if not is_valid_user(sec_uid):
+                    continue
                 logger.info(f"Starting to get user detail,sec_uid:{sec_uid}")
                 user_detail = get_douyin_user_info_v2(sec_uid)
                 logger.info("用户信息查询完毕，上传数据库......")
@@ -560,6 +631,7 @@ FEISHU_UPDATE_INTERVAL = 5 * 60
 FEISHU_LOCK = threading.Lock()
 
 def update_feishu_token():
+    logger.info("Douyin爬虫飞书Token后台更新线程启动")
     global access_token
     global app_token
     while not STOP_THREAD:
@@ -580,6 +652,7 @@ oss_lock = threading.Lock()
 OSS_MANAGER_UPDATE_INTERVAL = 5*60
 
 def update_oss_manager():
+    logger.info("Douyin爬虫Oss后台更新线程启动")
     global oss_manager
     while not STOP_THREAD:
         time.sleep(OSS_MANAGER_UPDATE_INTERVAL)
@@ -630,12 +703,46 @@ def thread_update():
     feishu_token_update_thread = threading.Thread(target=update_feishu_token, daemon=True)
     feishu_token_update_thread.start()
 
+
+def is_more_than_180_days(time_str, time_format="%Y-%m-%d %H:%M:%S"):
+    """
+    判断给定时间字符串与当前时间的间隔是否大于180天
+    """
+    try:
+        # 将字符串转换为datetime对象
+        given_time = datetime.strptime(time_str, time_format)
+
+        # 获取当前时间
+        current_time = datetime.now()
+
+        # 计算时间差
+        time_difference = current_time - given_time
+
+        # 判断是否大于180天
+        return time_difference > timedelta(days=180)
+    except ValueError as e:
+        print(f"时间字符串格式错误: {e}")
+        return False
+
+def is_valid_user(sec_uid):
+    first_post = get_first_post_by_sec_uid(sec_uid)
+    if first_post == {}:
+        return False
+    create_time = first_post["create_time"]
+
+    if is_more_than_180_days(create_time):
+        logger.info(f"User {sec_uid} is more than 180 days, skipping...")
+        return False
+    else:
+        return True
+
+
+
 def task_douyin():
     global STOP_THREAD
     thread_update()
     task_keyword_list_douyin()
     STOP_THREAD = True
-
 
 if __name__ == "__main__":
     task_douyin()
