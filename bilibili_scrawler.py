@@ -362,7 +362,7 @@ def get_up_card_data_by_mid(mid,request_id):
                 "data" : response.json(),
                 "created_at" : datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             }
-            save_up_response_to_oss(mid,res,request_id)
+            # save_up_response_to_oss(mid,res,request_id)
             return response.json().get("data")
 
         except (ProxyError, ConnectionError, Timeout, SSLError) as e:

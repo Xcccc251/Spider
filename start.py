@@ -270,7 +270,7 @@ def update_feishu_token():
 
 oss_manager = OSSManager(get_token())
 oss_lock = threading.Lock()
-OSS_MANAGER_UPDATE_INTERVAL = 10
+OSS_MANAGER_UPDATE_INTERVAL = 5*60
 
 def update_oss_manager():
     global oss_manager
