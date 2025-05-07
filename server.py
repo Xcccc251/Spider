@@ -17,16 +17,40 @@ router = APIRouter()
 
 LOCK = False
 
+async def bilibili_script(now):
+    message = f"🚀 BiliBili脚本开始执行\n开始时间：{THIS_UPDATE_TIME}\n当前时间：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}"
+    sendToFeishu(message)
+    print(message)
+    retries = 0
+    while retries < 3:
+        try:
+            await asyncio.to_thread(task_bilibili, now)
+            return
+        except Exception as e:
+            error = str(e)
+            print(error)
+            retries += 1
 
-async def bilibili_t(now):
-    await asyncio.to_thread(task_bilibili)
-    message = f"✅ BiliBili脚本执行完成\n开始时间：{THIS_UPDATE_TIME}\n当前时间：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n本次执行更新了{THIS_UPDATE_CREATOR_NUM}个作者，{THIS_UPDATE_VIDEO_NUM}个作品\n耗时：{time.perf_counter() - now}秒,上传数据库总用时：{ALL_TRINO_TIME_BILIBILI}秒"
+    message = f"❌ BiliBili脚本执行失败\n开始时间：{THIS_UPDATE_TIME}\n当前时间：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n耗时：{time.perf_counter() - now}秒\n错误信息：{error}"
     print(message)
     sendToFeishu(message)
 
-async def douyin_t(now):
-    await asyncio.to_thread(task_douyin)
-    message = f"✅ DouYin脚本执行完成\n开始时间：{THIS_UPDATE_TIME}\n当前时间：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n本次执行更新了{THIS_UPDATE_CREATOR_NUM_DY}个作者，{THIS_UPDATE_VIDEO_NUM_DY}个作品\n耗时：{time.perf_counter() - now}秒"
+
+async def douyin_script(now):
+    message = f"🚀 DouYin脚本开始执行\n开始时间：{THIS_UPDATE_TIME}\n当前时间：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}"
+    sendToFeishu(message)
+    print(message)
+    retries = 0
+    while retries < 3:
+        try:
+            await asyncio.to_thread(task_douyin,now)
+            return
+        except Exception as e:
+            error = str(e)
+            print(error)
+            retries += 1
+
+    message = f"❌ DouYin脚本执行失败\n开始时间：{THIS_UPDATE_TIME}\n当前时间：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n耗时：{time.perf_counter() - now}秒\n错误信息：{error}"
     print(message)
     sendToFeishu(message)
 
@@ -40,28 +64,11 @@ async def invoke_api():
     now = time.perf_counter()
     print("🚀 脚本开始执行")
     LOCK  = True
-    retries = 0
-    error = ""
-    while retries < 3:
-        try:
-            message = f"🚀 BiliBili脚本开始执行\n当前时间：{THIS_UPDATE_TIME}"
-            sendToFeishu(message)
-            await bilibili_t(now)
-            now = time.perf_counter()
-            message = f"🚀 DouYin脚本开始执行\n当前时间：{THIS_UPDATE_TIME}"
-            sendToFeishu(message)
-            await douyin_t(now)
-            return
-        except Exception as e:
-            error = str(e)
-            print(error)
-            retries += 1
-        finally:
-            LOCK = False
+    await bilibili_script(now)
+    now = time.perf_counter()
+    await douyin_script(now)
+    LOCK = False
 
-    message = f"❌ 脚本执行失败\n开始时间：{THIS_UPDATE_TIME}\n当前时间：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n耗时：{time.perf_counter() - now}秒\n错误信息：{error}"
-    print(message)
-    sendToFeishu(message)
 
 
 @router.get("/health")

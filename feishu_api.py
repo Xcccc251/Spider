@@ -179,6 +179,7 @@ def get_keyword_list_by_range_bilibili(access_token,spreadsheetToken,sheetId,sta
         except Exception as e:
             print(e)
             retries += 1
+    return []
 
 
 def get_keyword_list_by_range_douyin(access_token,spreadsheetToken,sheetId,start,end):
@@ -224,6 +225,7 @@ def get_keyword_list_by_range_douyin(access_token,spreadsheetToken,sheetId,start
         except Exception as e:
             print(e)
             retries += 1
+    return []
 
 
 def get_dt():

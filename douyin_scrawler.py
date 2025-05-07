@@ -281,24 +281,24 @@ def gen_ttwid() -> str:
             continue
 
 
-def get_cookies():
-    logger.info("Update Cookies ...")
-    global COOKIES
-    options = ChromiumOptions()
-    options.headless()
-    options.set_argument('--disable-blink-features=AutomationControlled')
-    dp = ChromiumPage(addr_or_opts=options)
-    dp.get("https://www.douyin.com")
-    runCookies = ""
-    for data in dp.cookies():
-        if data['name'] == "ttwid":
-            ttwid = gen_ttwid()
-            runCookies += "ttwid=" + ttwid + "; "
-            continue
-        runCookies += data['name'] + "=" + data['value'] + "; "
-    with COOKIES_LOCK:
-        COOKIES = runCookies
-    return runCookies
+# def get_cookies():
+#     logger.info("Update Cookies ...")
+#     global COOKIES
+#     options = ChromiumOptions()
+#     options.headless()
+#     options.set_argument('--disable-blink-features=AutomationControlled')
+#     dp = ChromiumPage(addr_or_opts=options)
+#     dp.get("https://www.douyin.com")
+#     runCookies = ""
+#     for data in dp.cookies():
+#         if data['name'] == "ttwid":
+#             ttwid = gen_ttwid()
+#             runCookies += "ttwid=" + ttwid + "; "
+#             continue
+#         runCookies += data['name'] + "=" + data['value'] + "; "
+#     with COOKIES_LOCK:
+#         COOKIES = runCookies
+#     return runCookies
 
 def get_douyin_user_info_v2(sec_uid):
     retries = 0
@@ -606,9 +606,15 @@ def task_keyword_list_douyin():
                     continue
                 logger.info(f"Starting to get user detail,sec_uid:{sec_uid}")
                 user_detail = get_douyin_user_info_v2(sec_uid)
+                if user_detail == {}:
+                    logger.info(f"用户信息查询失败，sec_uid:{sec_uid}")
+                    continue
                 logger.info("用户信息查询完毕，上传数据库......")
                 insert_douyin_user_detail(user_detail)
                 video_details = get_posts_by_sec_uid(sec_uid)
+                if video_details == []:
+                    logger.info(f"没有视频，sec_uid:{sec_uid}")
+                    continue
                 logger.info("视频列表查询完毕，上传数据库......")
                 THIS_UPDATE_VIDEO_NUM_DY += len(video_details)
                 insert_douyin_video_details(video_details, user_detail)
@@ -675,6 +681,7 @@ def update_cookies():
         global COOKIES
         options = ChromiumOptions()
         options.headless()
+        options.set_argument('--no-sandbox')
         options.set_argument('--disable-blink-features=AutomationControlled')
         dp = ChromiumPage(addr_or_opts=options)
         dp.get("https://www.douyin.com")
@@ -691,10 +698,25 @@ def update_cookies():
         time.sleep(UPDATE_COOKIES_TIME)
     logger.info("Update Douyin Cookies Thread Stop")
 
+
+def update_cookies_v2():
+    global COOKIES
+    while not STOP_THREAD:
+        logger.info("Update Cookies ...")
+        global COOKIES
+        runCookies = config_douyin["TokenManager"]["douyin"]["headers"]["Cookie"]
+        ttwid = gen_ttwid()
+        runCookies += "ttwid=" + ttwid + "; "
+        with COOKIES_LOCK:
+            COOKIES = runCookies
+        print(f"Update Cookies Success:{runCookies}")
+        time.sleep(UPDATE_COOKIES_TIME)
+    logger.info("Update Douyin Cookies Thread Stop")
+
 STOP_THREAD = False
 
 def thread_update():
-    update_douyin_cookies_thread = threading.Thread(target=update_cookies)
+    update_douyin_cookies_thread = threading.Thread(target=update_cookies,daemon=True    )
     update_douyin_cookies_thread.start()
 
     oss_manager_update_thread = threading.Thread(target=update_oss_manager, daemon=True)
@@ -738,11 +760,15 @@ def is_valid_user(sec_uid):
 
 
 
-def task_douyin():
+def task_douyin(now):
     global STOP_THREAD
     thread_update()
     task_keyword_list_douyin()
     STOP_THREAD = True
+    message = f"✅ DouYin脚本执行完成\n开始时间：{THIS_UPDATE_TIME}\n当前时间：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n本次执行更新了{THIS_UPDATE_CREATOR_NUM_DY}个作者，{THIS_UPDATE_VIDEO_NUM_DY}个作品\n耗时：{time.perf_counter() - now}秒"
+    print(message)
+    feishu_api.sendToFeishu(message)
 
 if __name__ == "__main__":
-    task_douyin()
+    now = time.perf_counter()
+    task_douyin(now)
