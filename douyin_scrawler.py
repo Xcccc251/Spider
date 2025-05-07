@@ -696,6 +696,7 @@ def update_cookies():
             runCookies += data['name'] + "=" + data['value'] + "; "
         with COOKIES_LOCK:
             COOKIES = runCookies
+            print(COOKIES)
         print(f"Update Cookies Success:{runCookies}")
         time.sleep(UPDATE_COOKIES_TIME)
     logger.info("Update Douyin Cookies Thread Stop")
@@ -718,7 +719,7 @@ def update_cookies_v2():
 STOP_THREAD = False
 
 def thread_update():
-    update_douyin_cookies_thread = threading.Thread(target=update_cookies,daemon=True    )
+    update_douyin_cookies_thread = threading.Thread(target=update_cookies_v2,daemon=True    )
     update_douyin_cookies_thread.start()
 
     oss_manager_update_thread = threading.Thread(target=update_oss_manager, daemon=True)
