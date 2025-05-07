@@ -1004,8 +1004,8 @@ def task_bilibili(now):
     global STOP_THREAD
     try:
         thread_update()
-        # task_keyword_list_bilibili()
-        time.sleep(10)
+        task_keyword_list_bilibili()
+        # time.sleep(10)
 
         message = f"✅ BiliBili脚本执行完成\n开始时间：{THIS_UPDATE_TIME}\n当前时间：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n本次执行更新了{THIS_UPDATE_CREATOR_NUM}个作者，{THIS_UPDATE_VIDEO_NUM}个作品\n耗时：{time.perf_counter() - now}秒,上传数据库总用时：{ALL_TRINO_TIME_BILIBILI}秒"
         print(message)

@@ -136,6 +136,7 @@ def get_top100_posts_by_keyword(keyword):
     page = 1
     max_retries = 3
     retries = 0
+    number = 0
     search_id = get_search_id(keyword)
     HAS_MORE = True
     while len(post_list) < 20 and HAS_MORE:
@@ -197,7 +198,7 @@ def get_top100_posts_by_keyword(keyword):
                 print(f"search_id:{params['search_id']}")
                 response = requests.get(url, headers=headers, params=params, proxies=proxies,timeout=4)
                 logger.info(f"Response status code: {response.status_code}")
-                if response.json()["has_more"] == 0:
+                if response.json()["has_more"] == 0 and number != 0:
                     HAS_MORE = False
                     logger.info("没有更多数据了，结束请求")
                     break
@@ -214,6 +215,7 @@ def get_top100_posts_by_keyword(keyword):
                         "statistics": post["aweme_info"]["statistics"],
                     }
                     post_list.append(cur)
+                number = 1
                 print(len(post_list))
                 print("------------------------------------")
                 page += 1
@@ -762,12 +764,14 @@ def is_valid_user(sec_uid):
 
 def task_douyin(now):
     global STOP_THREAD
-    thread_update()
-    task_keyword_list_douyin()
-    STOP_THREAD = True
-    message = f"✅ DouYin脚本执行完成\n开始时间：{THIS_UPDATE_TIME}\n当前时间：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n本次执行更新了{THIS_UPDATE_CREATOR_NUM_DY}个作者，{THIS_UPDATE_VIDEO_NUM_DY}个作品\n耗时：{time.perf_counter() - now}秒"
-    print(message)
-    feishu_api.sendToFeishu(message)
+    try:
+        thread_update()
+        task_keyword_list_douyin()
+        message = f"✅ DouYin脚本执行完成\n开始时间：{THIS_UPDATE_TIME}\n当前时间：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n本次执行更新了{THIS_UPDATE_CREATOR_NUM_DY}个作者，{THIS_UPDATE_VIDEO_NUM_DY}个作品\n耗时：{time.perf_counter() - now}秒"
+        print(message)
+        feishu_api.sendToFeishu(message)
+    finally:
+        STOP_THREAD = True
 
 if __name__ == "__main__":
     now = time.perf_counter()
