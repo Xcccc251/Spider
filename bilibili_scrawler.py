@@ -847,7 +847,8 @@ def get_all_videos_by_mid(mid):
 
 
 
-THIS_UPDATE_KEYWORD_NUM = 20
+THIS_UPDATE_KEYWORD_NUM = 0
+THIS_UPDATE_KEYWORDS = []
 THIS_UPDATE_CREATOR_NUM = 1
 THIS_UPDATE_VIDEO_NUM = 0
 ALL_TRINO_TIME_BILIBILI = 10.0
@@ -857,6 +858,7 @@ def task_keyword_list_bilibili():
     global THIS_UPDATE_KEYWORD_NUM
     global THIS_UPDATE_CREATOR_NUM
     global THIS_UPDATE_VIDEO_NUM
+    global THIS_UPDATE_KEYWORDS
     start = 2
     end = 100
     keyword_list = feishu_api.get_keyword_list_by_range_bilibili(access_token, app_token, sheet_keyword_list_bilibili, start, end)
@@ -868,6 +870,7 @@ def task_keyword_list_bilibili():
         print(keyword_list)
         for row in keyword_list:
             keyword = row["keyword"]
+            THIS_UPDATE_KEYWORDS.append(keyword)
             logger.info(f"正在查询: {keyword}")
             author_list = get_top100_videos_owner_mid_by_keyword_order(keyword, order_by_views)
             print(author_list)
@@ -1007,7 +1010,7 @@ def task_bilibili(now):
         task_keyword_list_bilibili()
         # time.sleep(10)
 
-        message = f"✅ BiliBili脚本执行完成\n开始时间：{THIS_UPDATE_TIME}\n当前时间：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n本次执行更新了{THIS_UPDATE_CREATOR_NUM}个作者，{THIS_UPDATE_VIDEO_NUM}个作品\n耗时：{time.perf_counter() - now}秒,上传数据库总用时：{ALL_TRINO_TIME_BILIBILI}秒"
+        message = f"✅ BiliBili脚本执行完成\n开始时间：{THIS_UPDATE_TIME}\n当前时间：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n本次执行更新了{THIS_UPDATE_KEYWORD_NUM}个关键词:{THIS_UPDATE_KEYWORDS}\n本次执行更新了{THIS_UPDATE_CREATOR_NUM}个作者，{THIS_UPDATE_VIDEO_NUM}个作品\n耗时：{time.perf_counter() - now}秒,上传数据库总用时：{ALL_TRINO_TIME_BILIBILI}秒"
         print(message)
         feishu_api.sendToFeishu(message)
     finally:

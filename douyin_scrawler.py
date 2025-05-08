@@ -710,6 +710,7 @@ def get_first_post_by_sec_uid(sec_uid):
 THIS_UPDATE_KEYWORD_NUM_DY = 0
 THIS_UPDATE_CREATOR_NUM_DY = 0
 THIS_UPDATE_VIDEO_NUM_DY = 0
+THIS_UPDATE_KEYWORDS = []
 
 def task_keyword_list_douyin():
     global THIS_UPDATE_KEYWORD_NUM_DY
@@ -725,6 +726,8 @@ def task_keyword_list_douyin():
         print(keyword_list)
         for row in keyword_list:
             keyword = row["keyword"]
+            THIS_UPDATE_KEYWORD_NUM_DY += 1
+            THIS_UPDATE_KEYWORDS.append(keyword)
             logger.info(f"正在查询: {keyword}")
             author_list = get_top100_authors_by_keyword(keyword)
             authors = get_authors_douyin(author_list)
@@ -786,6 +789,8 @@ def thread_insert_to_trino():
                 insert_douyin_video_details(video_details, user_detail)
 
 def task_keyword_list_douyin_v2():
+    global THIS_UPDATE_KEYWORD_NUM_DY
+    global THIS_UPDATE_KEYWORDS
     start = 2
     end = 100
     keyword_list = feishu_api.get_keyword_list_by_range_douyin(access_token, app_token, sheet_keyword_list_douyin, start, end)
@@ -796,6 +801,8 @@ def task_keyword_list_douyin_v2():
         print(keyword_list)
         for row in keyword_list:
             keyword = row["keyword"]
+            THIS_UPDATE_KEYWORD_NUM_DY += 1
+            THIS_UPDATE_KEYWORDS.append(keyword)
             logger.info(f"正在查询: {keyword}")
             author_list = get_top100_authors_by_keyword(keyword)
             authors = get_authors_douyin(author_list)
@@ -1011,7 +1018,7 @@ def task_douyin(now):
     try:
         thread_update()
         task_keyword_list_douyin_v2()
-        message = f"✅ DouYin脚本执行完成\n开始时间：{THIS_UPDATE_TIME}\n当前时间：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n本次执行更新了{THIS_UPDATE_CREATOR_NUM_DY}个作者，{THIS_UPDATE_VIDEO_NUM_DY}个作品\n耗时：{time.perf_counter() - now}秒"
+        message = f"✅ DouYin脚本执行完成\n开始时间：{THIS_UPDATE_TIME}\n当前时间：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n本次执行更新了{THIS_UPDATE_KEYWORD_NUM_DY}个关键词:{THIS_UPDATE_KEYWORDS}\n本次执行更新了{THIS_UPDATE_CREATOR_NUM_DY}个作者，{THIS_UPDATE_VIDEO_NUM_DY}个作品\n耗时：{time.perf_counter() - now}秒"
         print(message)
         feishu_api.sendToFeishu(message)
     finally:
