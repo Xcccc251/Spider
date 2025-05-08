@@ -1,11 +1,9 @@
 import re
 import threading
 import time
+from concurrent.futures.thread import ThreadPoolExecutor
 from datetime import datetime, timedelta
-
 import requests
-from DrissionPage import ChromiumPage,WebPage
-from DrissionPage._configs.chromium_options import ChromiumOptions
 import yaml
 from requests.exceptions import ProxyError, Timeout, SSLError
 
@@ -124,6 +122,7 @@ def get_search_id(keyword):
             }
             headers["Cookie"] = ""
             response = requests.get(url, headers=headers, params=params, proxies=proxies)
+            # print(response.json())
             logger.info(f"Response status code: {response.status_code}")
             if response.json()["status_code"] == 2484:
                 logger.error(f"status_code = {2484}")
@@ -241,12 +240,14 @@ def get_top100_posts_by_keyword_normal(keyword):
 def get_top100_posts_by_keyword(keyword):
     post_list = []
     page = 1
-    max_retries = 3
+    max_retries = 6
     number = 0
-    search_id = get_search_id(keyword)
-    retries = 0
+    p = 0
     has_more = True
-    while len(post_list) < 20 and has_more:
+    search_id = get_search_id(keyword)
+    while len(post_list) < 100 and has_more:
+        print(f"page:{page}")
+        retries = 0
         while retries < max_retries:
             proxy = get_random_proxy()
             logger.info(f"Using proxy: {proxy}")
@@ -326,10 +327,9 @@ def get_top100_posts_by_keyword(keyword):
                 number = 1
                 print(len(post_list))
                 print("------------------------------------")
-                page += 1
                 break
             except (ProxyError, ConnectionError, Timeout, SSLError) as e:
-                logger.warning(f"Proxy connection failed ({type(e).__name__}): {str(e)}")
+                logger.warning(f"Proxy connection failed ({type(e).__name__})")
                 add_proxy_to_blacklist(proxy["ip"])
                 retries += 1
                 time.sleep(1)  # 失败后等待1秒再重试
@@ -337,7 +337,9 @@ def get_top100_posts_by_keyword(keyword):
                 logger.error(f"Unexpected error: {str(e)}", exc_info=True)
                 retries += 1
                 break
-        if not has_more:
+        p += 1
+        page += 1
+        if not has_more or p > 15:
             return post_list
     print(len(post_list))
     return post_list[:100]
@@ -352,6 +354,7 @@ def get_top100_authors_by_keyword(keyword):
             'sec_uid' : sec_uid,
             "nickname" : post.get("nickname"),
         }
+
     print(authors_dict.values())
     return list(authors_dict.values())
 
@@ -470,7 +473,7 @@ def get_douyin_user_info_v2(sec_uid):
             print(user_info)
             return user_info
         except (ProxyError, ConnectionError, Timeout, SSLError) as e:
-            logger.warning(f"Proxy connection failed ({type(e).__name__}): {str(e)}")
+            logger.warning(f"Proxy connection failed ({type(e).__name__})")
             add_proxy_to_blacklist(proxy["ip"])
             retries += 1
 
@@ -520,7 +523,7 @@ def get_register_time_by_sec_uid(sec_uid):
                         return time_stamp_to_datetime(item["create_time"])
             return ""
         except (ProxyError, ConnectionError, Timeout, SSLError) as e:
-            logger.warning(f"Proxy connection failed ({type(e).__name__}): {str(e)}")
+            logger.warning(f"Proxy connection failed ({type(e).__name__})")
             add_proxy_to_blacklist(proxy["ip"])
             retries += 1
 
@@ -567,7 +570,11 @@ def get_posts_by_sec_uid(sec_uid):
     has_more = 1
     max_retries = 3
     retries = 0
+    p = 0
     while has_more == 1 and len(video_list) < 500:
+        p += 1
+        if p > 25:
+            return video_list
         while retries < max_retries:
             proxy = get_random_proxy()
             logger.info(f"Using proxy: {proxy}")
@@ -622,13 +629,17 @@ def get_posts_by_sec_uid(sec_uid):
                 logger.warning(f"Proxy connection failed ({type(e).__name__}): {str(e)}")
                 add_proxy_to_blacklist(proxy["ip"])
                 retries += 1
+                continue
             except Exception as e:
                 logger.error(f"Unexpected error: {str(e)}", exc_info=True)
                 retries  += 1
+                continue
+
     return video_list
 
 
 def get_first_post_by_sec_uid(sec_uid):
+    video_list = []
     max_cursor = 0
     has_more = 1
     max_retries = 3
@@ -682,17 +693,18 @@ def get_first_post_by_sec_uid(sec_uid):
                         "video_link": get_video_link(sec_uid, aweme_id),
                         "create_time": create_time
                     }
-                    return cur_post
+                    video_list.append(cur_post)
+                return video_list
             except (ProxyError, ConnectionError, Timeout, SSLError) as e:
-                logger.warning(f"Proxy connection failed ({type(e).__name__}): {str(e)}")
+                logger.warning(f"Proxy connection failed ({type(e).__name__})")
                 add_proxy_to_blacklist(proxy["ip"])
                 retries += 1
             except Exception as e:
                 logger.error(f"Unexpected error: {str(e)}", exc_info=True)
                 time.sleep(5)
                 retries  += 1
-        return {}
-    return {}
+        return []
+    return []
 
 
 THIS_UPDATE_KEYWORD_NUM_DY = 0
@@ -749,6 +761,102 @@ def task_keyword_list_douyin():
         keyword_list = feishu_api.get_key_list_by_range(access_token, app_token, sheet_keyword_list_douyin, start, end)
 
 
+DETAIL_DATA = []
+DATA_LOCK = threading.Lock()
+INSERT_LOCK = threading.Lock()
+def thread_insert_to_trino():
+    while not STOP_THREAD:
+        with DATA_LOCK:
+            detail = DETAIL_DATA.copy()
+            DETAIL_DATA.clear()
+        with INSERT_LOCK:
+            for item in detail:
+                logger.info(f"第{item['index']}个作者 正在上传数据库......")
+                user_detail = item["user_detail"]
+                video_details = item["video_details"]
+
+                if user_detail == {}:
+                    continue
+                logger.info(f"第{item['index']}个作者 正在上传用户详细......")
+                insert_douyin_user_detail(user_detail)
+
+                if video_details == []:
+                    continue
+                logger.info(f"第{item['index']}个作者 正在上传视频详细......")
+                insert_douyin_video_details(video_details, user_detail)
+
+def task_keyword_list_douyin_v2():
+    start = 2
+    end = 100
+    keyword_list = feishu_api.get_keyword_list_by_range_douyin(access_token, app_token, sheet_keyword_list_douyin, start, end)
+    if len(keyword_list) == 0:
+        logger.info("没有需要查询的关键词")
+        return
+    while len(keyword_list) > 0:
+        print(keyword_list)
+        for row in keyword_list:
+            keyword = row["keyword"]
+            logger.info(f"正在查询: {keyword}")
+            author_list = get_top100_authors_by_keyword(keyword)
+            authors = get_authors_douyin(author_list)
+            logger.info(f"需要查询 {len(authors)} 个作者")
+            print(authors)
+            index = 1
+            for author in authors:
+                author['index'] = index
+                index = index + 1
+
+            with ThreadPoolExecutor(max_workers=8) as executor:
+                futures = [executor.submit(task_author, author,len(authors)) for author in authors]
+
+            while DETAIL_DATA != [] or INSERT_LOCK.locked():
+                logger.info(f"正在上传数据库......")
+                time.sleep(1)
+
+
+
+            logger.info(f"Keyword : {keyword} Done.")
+            feishu_api.update_time_by_rowId(access_token, app_token, sheet_keyword_list_douyin, row["row_id"], THIS_UPDATE_TIME)
+        start = end + 1
+        end = end + 100
+        keyword_list = feishu_api.get_key_list_by_range(access_token, app_token, sheet_keyword_list_douyin, start, end)
+
+def task_author(author : dict,sum):
+    global THIS_UPDATE_KEYWORD_NUM_DY
+    global THIS_UPDATE_CREATOR_NUM_DY
+    global THIS_UPDATE_VIDEO_NUM_DY
+    global DETAIL_DATA
+    sec_uid = author["sec_uid"]
+    logger.info(f"正在查询第{author['index']}个作者...... {author['index']}/{sum}")
+    THIS_UPDATE_CREATOR_NUM_DY += 1
+
+    if not is_valid_user(sec_uid):
+        return {},[]
+    logger.info(f"Starting to get user detail,sec_uid:{sec_uid}")
+    user_detail = get_douyin_user_info_v2(sec_uid)
+    if user_detail == {}:
+        logger.info(f"用户信息查询失败，sec_uid:{sec_uid}")
+        return {},[]
+    logger.info(f"用户信息查询完毕，sec_uid:{sec_uid}")
+
+    video_details = get_posts_by_sec_uid(sec_uid)
+    if video_details == []:
+        logger.info(f"没有视频，sec_uid:{sec_uid}")
+        return {},[]
+    logger.info(f"视频列表查询完毕，sec_uid:{sec_uid}")
+    THIS_UPDATE_VIDEO_NUM_DY += len(video_details)
+
+    with DATA_LOCK:
+        data_detail = {
+            "index" : author['index'],
+            "user_detail": user_detail,
+            "video_details": video_details
+        }
+        DETAIL_DATA.append(data_detail)
+
+
+
+
 
 sheet_keyword_list_bilibili = config.get("bilibili_sheet_keyword_list")
 sheet_keyword_list_douyin = config.get("douyin_sheet_keyword_list")
@@ -798,33 +906,33 @@ def update_oss_manager():
     logger.info("OSS manager update thread stopped")
 
 
-def update_cookies():
-    global COOKIES
-    while not STOP_THREAD:
-        logger.info("Update Cookies ...")
-        global COOKIES
-        options = ChromiumOptions()
-        options.headless()
-        options.set_argument('--no-sandbox')
-        options.set_argument('--disable-blink-features=AutomationControlled')
-        dp = ChromiumPage(addr_or_opts=options)
-        dp.get("https://www.douyin.com")
-        runCookies = ""
-        for data in dp.cookies():
-            # if data['name'] == 'verify_fp':
-            #     runCookies += "verify_fp=" + 'verify_maeraygu_TY1R2zpb_g7DC_4hEJ_AgAm_jW6UBP2HTM0G' + "; "
-            #     continue
-            if data['name'] == "ttwid":
-                ttwid = gen_ttwid()
-                runCookies += "ttwid=" + ttwid + "; "
-                continue
-            runCookies += data['name'] + "=" + data['value'] + "; "
-        with COOKIES_LOCK:
-            COOKIES = runCookies
-            print(COOKIES)
-        print(f"Update Cookies Success:{runCookies}")
-        time.sleep(UPDATE_COOKIES_TIME)
-    logger.info("Update Douyin Cookies Thread Stop")
+# def update_cookies():
+#     global COOKIES
+#     while not STOP_THREAD:
+#         logger.info("Update Cookies ...")
+#         global COOKIES
+#         options = ChromiumOptions()
+#         options.headless()
+#         options.set_argument('--no-sandbox')
+#         options.set_argument('--disable-blink-features=AutomationControlled')
+#         dp = ChromiumPage(addr_or_opts=options)
+#         dp.get("https://www.douyin.com")
+#         runCookies = ""
+#         for data in dp.cookies():
+#             # if data['name'] == 'verify_fp':
+#             #     runCookies += "verify_fp=" + 'verify_maeraygu_TY1R2zpb_g7DC_4hEJ_AgAm_jW6UBP2HTM0G' + "; "
+#             #     continue
+#             if data['name'] == "ttwid":
+#                 ttwid = gen_ttwid()
+#                 runCookies += "ttwid=" + ttwid + "; "
+#                 continue
+#             runCookies += data['name'] + "=" + data['value'] + "; "
+#         with COOKIES_LOCK:
+#             COOKIES = runCookies
+#             print(COOKIES)
+#         print(f"Update Cookies Success:{runCookies}")
+#         time.sleep(UPDATE_COOKIES_TIME)
+#     logger.info("Update Douyin Cookies Thread Stop")
 
 
 def update_cookies_v2():
@@ -844,13 +952,16 @@ def update_cookies_v2():
 STOP_THREAD = False
 
 def thread_update():
-    update_douyin_cookies_thread = threading.Thread(target=update_cookies_v2,daemon=True    )
+    update_douyin_cookies_thread = threading.Thread(target=update_cookies_v2,daemon=True)
     update_douyin_cookies_thread.start()
 
     oss_manager_update_thread = threading.Thread(target=update_oss_manager, daemon=True)
     oss_manager_update_thread.start()
 
     feishu_token_update_thread = threading.Thread(target=update_feishu_token, daemon=True)
+    feishu_token_update_thread.start()
+
+    feishu_token_update_thread = threading.Thread(target=thread_insert_to_trino, daemon=True)
     feishu_token_update_thread.start()
 
 
@@ -875,16 +986,23 @@ def is_more_than_180_days(time_str, time_format="%Y-%m-%d %H:%M:%S"):
         return False
 
 def is_valid_user(sec_uid):
-    first_post = get_first_post_by_sec_uid(sec_uid)
-    if first_post == {}:
+    post_list = get_first_post_by_sec_uid(sec_uid)
+    if post_list == []:
         return False
-    create_time = first_post["create_time"]
 
-    if is_more_than_180_days(create_time):
-        logger.info(f"User {sec_uid} is more than 180 days, skipping...")
-        return False
-    else:
-        return True
+    for post in post_list:
+        create_time = post["create_time"]
+        if not is_more_than_180_days(create_time):
+            return True
+
+    logger.info(f"User {sec_uid} is more than 180 days, skipping...")
+    return False
+
+    # if is_more_than_180_days(create_time):
+    #     logger.info(f"User {sec_uid} is more than 180 days, skipping...")
+    #     return False
+    # else:
+    #     return True
 
 
 
@@ -892,7 +1010,7 @@ def task_douyin(now):
     global STOP_THREAD
     try:
         thread_update()
-        task_keyword_list_douyin()
+        task_keyword_list_douyin_v2()
         message = f"✅ DouYin脚本执行完成\n开始时间：{THIS_UPDATE_TIME}\n当前时间：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n本次执行更新了{THIS_UPDATE_CREATOR_NUM_DY}个作者，{THIS_UPDATE_VIDEO_NUM_DY}个作品\n耗时：{time.perf_counter() - now}秒"
         print(message)
         feishu_api.sendToFeishu(message)
