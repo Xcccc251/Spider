@@ -709,7 +709,7 @@ def update_cookies_v2():
         global COOKIES
         runCookies = config_douyin["TokenManager"]["douyin"]["headers"]["Cookie"]
         ttwid = gen_ttwid()
-        runCookies += "ttwid=" + ttwid + "; "
+        runCookies += " ttwid=" + ttwid + "; "
         with COOKIES_LOCK:
             COOKIES = runCookies
         print(f"Update Cookies Success:{runCookies}")
