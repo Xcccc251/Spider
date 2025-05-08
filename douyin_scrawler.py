@@ -119,27 +119,134 @@ def get_search_id(keyword):
                 'effective_type': '4g',
                 'round_trip_time': '50',
                 'webid': '7372443638851700278',
-                'msToken': '_R4c-Yhg7pcsL1rLNy-fel-hfY4cycTP4SfwfwyqVIcTDPphTo2pjY5SQuppK4qTG1rzGa_YDATa7csKTogDfJbagoloAjHipeFXnhF1hooK5vYOpOyS8dca85xU7g==',
+                'msToken': 'gPazFU7zvRy2fx5JYWnXaR3yCzwi2iXSbUJHiGGkyXoW8NIJ06cGTwyQsEzkVpmfr9uZfsNhhctq_k_byR87aMpd9yNkSI0diSAw6Nfm62H0PWjRKevlqjenVI7K7w==',
                 'a_bogus': 'mXmZMdzgdDfiDDWX5VcLfY3q6WB3Y/R30CPYMD2f7dVrng39HMOH9exoM3zvDpRjLG/lIeujy4hbO3KprQVHMZwf9W0L/252sESkKl5Q5xSSs1X9eghgJ0hwmkt5SMx2RvB-rOXgqwlHFmym09oHmhK4bIOwu3GMEE==',
             }
-            headers["Cookie"] = COOKIES
+            headers["Cookie"] = ""
             response = requests.get(url, headers=headers, params=params, proxies=proxies)
             logger.info(f"Response status code: {response.status_code}")
+            if response.json()["status_code"] == 2484:
+                logger.error(f"status_code = {2484}")
+            logger.info(f"获取search_id成功:{response.json().get('log_pb').get('impr_id')}")
             return response.json().get("log_pb").get("impr_id")
         except ProxyError:
             logger.error("代理连接失败，正在尝试使用其他代理...")
             add_proxy_to_blacklist(proxy["ip"])
             retries += 1
 
+
+def get_top100_posts_by_keyword_normal(keyword):
+    post_list = []
+    page = 1
+    max_retries = 3
+    number = 0
+    search_id = get_search_id(keyword)
+    retries = 0
+    HAS_MORE = True
+    while len(post_list) < 20 and HAS_MORE:
+        while retries < max_retries:
+            proxy = get_random_proxy()
+            logger.info(f"Using proxy: {proxy}")
+            try:
+                proxy_url = f"http://{proxy['ip']}:{proxy['port']}"
+                proxies = {'http': proxy_url, 'https': proxy_url}
+                kwargs = get_douyin_headers()
+                headers = kwargs["headers"]
+                url = "https://www.douyin.com/aweme/v1/web/search/item/"
+                params = {
+                    'aid': '6383',
+                    'channel': 'channel_pc_web',
+                    'search_channel': 'aweme_video_web',
+                    'enable_history': '1',
+                    'keyword': keyword,
+
+                    'publish_time': '0',
+                    'search_source': 'switch_tab',
+                    'query_correct_type': '1',
+                    'is_filter_search': '0',
+                    'from_group_id': '',
+                    'offset': 0 + page * 10,
+                    'count': 10,
+                    'need_filter_settings': '0',
+                    'list_type': 'multi',
+                    # 'search_id': search_id,
+                    'update_version_code': '170400',
+                    'pc_client_type': '1',
+                    'version_code': '190600',
+                    'version_name': '19.6.0',
+                    'cookie_enabled': 'true',
+                    'screen_width': '1536',
+                    'screen_height': '864',
+                    'browser_language': 'zh-CN',
+                    'browser_platform': 'Win32',
+                    'browser_name': 'Edge',
+                    'browser_version': '124.0.0.0',
+                    'browser_online': 'true',
+                    'engine_name': 'Blink',
+                    'engine_version': '124.0.0.0',
+                    'os_name': 'Windows',
+                    'os_version': '10',
+                    'cpu_core_num': '8',
+                    'device_memory': '8',
+                    'platform': 'PC',
+                    'downlink': '10',
+                    'effective_type': '4g',
+                    'round_trip_time': '50',
+                    'webid': '7372443638851700278',
+                }
+                headers["Cookie"] = COOKIES
+                print("------------------------------------")
+                print(f"offset:{params['offset']}")
+                # print(f"search_id:{params['search_id']}")
+                response = requests.get(url, headers=headers, params=params, proxies=proxies,timeout=4)
+                print(response.json())
+                logger.info(f"Response status code: {response.status_code}")
+                if response.json()["has_more"] == 0 and number != 0:
+                    HAS_MORE = False
+                    logger.info("没有更多数据了，结束请求")
+                    retries += 1
+                    break
+                if len(response.json()["data"]) == 0:
+                    logger.info("Search id 失效，重新获取......")
+                    search_id = get_search_id(keyword)
+                    retries += 1
+                    continue
+                for post in response.json()["data"]:
+                    cur = {
+                        "desc": post["aweme_info"]["desc"],
+                        "aweme_type": post["aweme_info"]["aweme_type"],
+                        "nickname": post["aweme_info"]["author"]["nickname"],
+                        "sec_uid": post["aweme_info"]["author"]["sec_uid"],
+                        "statistics": post["aweme_info"]["statistics"],
+                    }
+                    post_list.append(cur)
+                number = 1
+                print(len(post_list))
+                print("------------------------------------")
+                page += 1
+                break
+            except (ProxyError, ConnectionError, Timeout, SSLError) as e:
+                logger.warning(f"Proxy connection failed ({type(e).__name__}): {str(e)}")
+                add_proxy_to_blacklist(proxy["ip"])
+                retries += 1
+                time.sleep(1)  # 失败后等待1秒再重试
+
+            except Exception as e:
+                logger.error(f"Unexpected error: {str(e)}", exc_info=True)
+                break
+        return post_list
+    print(len(post_list))
+    return post_list[:100]
+
 def get_top100_posts_by_keyword(keyword):
     post_list = []
     page = 1
     max_retries = 3
-    retries = 0
     number = 0
     search_id = get_search_id(keyword)
-    HAS_MORE = True
-    while len(post_list) < 20 and HAS_MORE:
+    retries = 0
+    has_more = True
+    while len(post_list) < 20 and has_more:
         while retries < max_retries:
             proxy = get_random_proxy()
             logger.info(f"Using proxy: {proxy}")
@@ -192,19 +299,20 @@ def get_top100_posts_by_keyword(keyword):
                 }
                 a_bogus = BogusManager.ab_model_2_endpoint(params, kwargs["headers"]["User-Agent"])
                 params["a_bogus"] = a_bogus
-                headers["Cookie"] = COOKIES
+                headers["Cookie"] = ""
                 print("------------------------------------")
                 print(f"offset:{params['offset']}")
                 print(f"search_id:{params['search_id']}")
                 response = requests.get(url, headers=headers, params=params, proxies=proxies,timeout=4)
                 logger.info(f"Response status code: {response.status_code}")
                 if response.json()["has_more"] == 0 and number != 0:
-                    HAS_MORE = False
+                    has_more = False
                     logger.info("没有更多数据了，结束请求")
                     break
                 if len(response.json()["data"]) == 0:
                     logger.info("Search id 失效，重新获取......")
                     search_id = get_search_id(keyword)
+                    retries += 1
                     continue
                 for post in response.json()["data"]:
                     cur = {
@@ -225,16 +333,30 @@ def get_top100_posts_by_keyword(keyword):
                 add_proxy_to_blacklist(proxy["ip"])
                 retries += 1
                 time.sleep(1)  # 失败后等待1秒再重试
-
             except Exception as e:
                 logger.error(f"Unexpected error: {str(e)}", exc_info=True)
+                retries += 1
                 break
+        if not has_more:
+            return post_list
     print(len(post_list))
     return post_list[:100]
 
 
 def get_top100_authors_by_keyword(keyword):
     posts_list = get_top100_posts_by_keyword(keyword)
+    authors_dict = {}
+    for post in posts_list:
+        sec_uid = post.get("sec_uid")
+        authors_dict[sec_uid] = {
+            'sec_uid' : sec_uid,
+            "nickname" : post.get("nickname"),
+        }
+    print(authors_dict.values())
+    return list(authors_dict.values())
+
+def get_top100_authors_by_keyword_normal(keyword):
+    posts_list = get_top100_posts_by_keyword_normal(keyword)
     authors_dict = {}
     for post in posts_list:
         sec_uid = post.get("sec_uid")
@@ -354,6 +476,7 @@ def get_douyin_user_info_v2(sec_uid):
 
         except Exception as e:
             logger.error(f"Unexpected error: {str(e)}", exc_info=True)
+            retries += 1
             break
     return {}
 
@@ -457,7 +580,7 @@ def get_posts_by_sec_uid(sec_uid):
                 params = DEFAULT_PARAMS
                 params["sec_user_id"] = sec_uid
                 params["max_cursor"] = max_cursor
-                params["count"] = 20
+                params["count"] = 30
                 # params["msToken"] = '_Pi5TfZSDCvnFo-buA34qoP5JqaR6zAm-K9HRh52GmTASgLMegWAFzOFQy9hg5bldgdfelxcyE0uH1MbjQ-_RzCUKLU6JGtmGkirGy2T1Z73pFlaEKKrqIc6KpD99WZzR0k_B0Q-QwcX-8O-8FHR1pNumB-7razfU59FqeLwJJXWi4_k0rUkn_g='
                 a_bogus = BogusManager.ab_model_2_endpoint(params, kwargs["headers"]["User-Agent"])
                 params["a_bogus"] = a_bogus
@@ -501,7 +624,6 @@ def get_posts_by_sec_uid(sec_uid):
                 retries += 1
             except Exception as e:
                 logger.error(f"Unexpected error: {str(e)}", exc_info=True)
-                time.sleep(5)
                 retries  += 1
     return video_list
 
@@ -689,6 +811,9 @@ def update_cookies():
         dp.get("https://www.douyin.com")
         runCookies = ""
         for data in dp.cookies():
+            # if data['name'] == 'verify_fp':
+            #     runCookies += "verify_fp=" + 'verify_maeraygu_TY1R2zpb_g7DC_4hEJ_AgAm_jW6UBP2HTM0G' + "; "
+            #     continue
             if data['name'] == "ttwid":
                 ttwid = gen_ttwid()
                 runCookies += "ttwid=" + ttwid + "; "
@@ -775,5 +900,9 @@ def task_douyin(now):
         STOP_THREAD = True
 
 if __name__ == "__main__":
+    # thread_update()
+    # time.sleep(3)
+    # post_list = get_top100_posts_by_keyword("PUBG")
+    # print(post_list)
     now = time.perf_counter()
     task_douyin(now)
