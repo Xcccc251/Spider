@@ -136,13 +136,14 @@ def get_search_id(keyword):
 
 def get_top100_posts_by_keyword_normal(keyword):
     post_list = []
-    page = 1
-    max_retries = 3
+    page = 0
+    max_retries = 6
     number = 0
-    search_id = get_search_id(keyword)
-    retries = 0
-    HAS_MORE = True
-    while len(post_list) < 20 and HAS_MORE:
+    p = 0
+    has_more = True
+    while len(post_list) < 100 and has_more:
+        print(f"page:{page}")
+        retries = 0
         while retries < max_retries:
             proxy = get_random_proxy()
             logger.info(f"Using proxy: {proxy}")
@@ -158,15 +159,13 @@ def get_top100_posts_by_keyword_normal(keyword):
                     'search_channel': 'aweme_video_web',
                     'enable_history': '1',
                     'keyword': keyword,
-
-                    'publish_time': '0',
-                    'search_source': 'switch_tab',
+                    'search_source': 'normal_search',
                     'query_correct_type': '1',
                     'is_filter_search': '0',
                     'from_group_id': '',
-                    'offset': 0 + page * 10,
+                    'offset': 10 + page * 10,
                     'count': 10,
-                    'need_filter_settings': '0',
+                    'need_filter_settings': '1',
                     'list_type': 'multi',
                     # 'search_id': search_id,
                     'update_version_code': '170400',
@@ -192,8 +191,12 @@ def get_top100_posts_by_keyword_normal(keyword):
                     'effective_type': '4g',
                     'round_trip_time': '50',
                     'webid': '7372443638851700278',
+                    'msToken': 'gPazFU7zvRy2fx5JYWnXaR3yCzwi2iXSbUJHiGGkyXoW8NIJ06cGTwyQsEzkVpmfr9uZfsNhhctq_k_byR87aMpd9yNkSI0diSAw6Nfm62H0PWjRKevlqjenVI7K7w==',
+                    'a_bogus': 'mXmZMdzgdDfiDDWX5VcLfY3q6WB3Y/R30CPYMD2f7dVrng39HMOH9exoM3zvDpRjLG/lIeujy4hbO3KprQVHMZwf9W0L/252sESkKl5Q5xSSs1X9eghgJ0hwmkt5SMx2RvB-rOXgqwlHFmym09oHmhK4bIOwu3GMEE==',
                 }
-                headers["Cookie"] = COOKIES
+                a_bogus = BogusManager.ab_model_2_endpoint(params, kwargs["headers"]["User-Agent"])
+                params["a_bogus"] = a_bogus
+                headers["Cookie"] = ""
                 print("------------------------------------")
                 print(f"offset:{params['offset']}")
                 # print(f"search_id:{params['search_id']}")
@@ -201,13 +204,12 @@ def get_top100_posts_by_keyword_normal(keyword):
                 print(response.json())
                 logger.info(f"Response status code: {response.status_code}")
                 if response.json()["has_more"] == 0 and number != 0:
-                    HAS_MORE = False
+                    has_more = False
                     logger.info("没有更多数据了，结束请求")
-                    retries += 1
                     break
                 if len(response.json()["data"]) == 0:
                     logger.info("Search id 失效，重新获取......")
-                    search_id = get_search_id(keyword)
+                    # search_id = get_search_id(keyword)
                     retries += 1
                     continue
                 for post in response.json()["data"]:
@@ -222,18 +224,20 @@ def get_top100_posts_by_keyword_normal(keyword):
                 number = 1
                 print(len(post_list))
                 print("------------------------------------")
-                page += 1
                 break
             except (ProxyError, ConnectionError, Timeout, SSLError) as e:
-                logger.warning(f"Proxy connection failed ({type(e).__name__}): {str(e)}")
+                logger.warning(f"Proxy connection failed ({type(e).__name__})")
                 add_proxy_to_blacklist(proxy["ip"])
                 retries += 1
                 time.sleep(1)  # 失败后等待1秒再重试
-
             except Exception as e:
                 logger.error(f"Unexpected error: {str(e)}", exc_info=True)
+                retries += 1
                 break
-        return post_list
+        p += 1
+        page += 1
+        if not has_more or p > 15:
+            return post_list
     print(len(post_list))
     return post_list[:100]
 
@@ -305,6 +309,7 @@ def get_top100_posts_by_keyword(keyword):
                 print(f"offset:{params['offset']}")
                 print(f"search_id:{params['search_id']}")
                 response = requests.get(url, headers=headers, params=params, proxies=proxies,timeout=4)
+                # print(response.json())
                 logger.info(f"Response status code: {response.status_code}")
                 if response.json()["has_more"] == 0 and number != 0:
                     has_more = False
@@ -325,6 +330,7 @@ def get_top100_posts_by_keyword(keyword):
                     }
                     post_list.append(cur)
                 number = 1
+                search_id = response.json().get("log_pb").get("impr_id")
                 print(len(post_list))
                 print("------------------------------------")
                 break
@@ -805,6 +811,7 @@ def task_keyword_list_douyin_v2():
             THIS_UPDATE_KEYWORDS.append(keyword)
             logger.info(f"正在查询: {keyword}")
             author_list = get_top100_authors_by_keyword(keyword)
+            logger.info(f"查询到 {len(author_list)} 个作者")
             authors = get_authors_douyin(author_list)
             logger.info(f"需要查询 {len(authors)} 个作者")
             print(authors)
@@ -817,7 +824,7 @@ def task_keyword_list_douyin_v2():
                 futures = [executor.submit(task_author, author,len(authors)) for author in authors]
 
             while DETAIL_DATA != [] or INSERT_LOCK.locked():
-                logger.info(f"正在上传数据库......")
+                logger.info(f"关键词'{keyword}'的{len(authors)}个作者查询完毕，正在上传数据库......")
                 time.sleep(1)
 
 
@@ -880,12 +887,12 @@ def update_feishu_token():
     global access_token
     global app_token
     while not STOP_THREAD:
-        time.sleep(FEISHU_UPDATE_INTERVAL)
         try:
             with FEISHU_LOCK:
                 access_token = feishu_api.get_aenant_access_token(app_id, app_serect)
                 app_token = feishu_api.get_app_token(access_token, node_token)
             logger.info("Feishu Token updated")
+            time.sleep(FEISHU_UPDATE_INTERVAL)
         except Exception as e:
             logger.error(f"更新Feishu token时出错: {e}")
 
@@ -1005,11 +1012,6 @@ def is_valid_user(sec_uid):
     logger.info(f"User {sec_uid} is more than 180 days, skipping...")
     return False
 
-    # if is_more_than_180_days(create_time):
-    #     logger.info(f"User {sec_uid} is more than 180 days, skipping...")
-    #     return False
-    # else:
-    #     return True
 
 
 

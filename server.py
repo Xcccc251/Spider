@@ -2,11 +2,9 @@ import asyncio
 import time
 from contextlib import asynccontextmanager
 from datetime import datetime
-
-from fastapi import FastAPI, APIRouter, Depends
-
-from bilibili_scrawler import task_bilibili, THIS_UPDATE_CREATOR_NUM, THIS_UPDATE_VIDEO_NUM, ALL_TRINO_TIME_BILIBILI
-from douyin_scrawler import task_douyin, THIS_UPDATE_CREATOR_NUM_DY, THIS_UPDATE_VIDEO_NUM_DY
+from fastapi import FastAPI, APIRouter
+from bilibili_scrawler import task_bilibili
+from douyin_scrawler import task_douyin
 from feishu_api import sendToFeishu
 from redis_util import delete_lock
 from bilibili_scrawler import THIS_UPDATE_TIME, THIS_REQUEST_TIME
