@@ -966,6 +966,10 @@ def update_cookies_v2():
 STOP_THREAD = False
 
 def thread_update():
+    global access_token
+    global app_token
+    access_token = feishu_api.get_aenant_access_token(app_id,app_serect)
+    app_token = feishu_api.get_app_token(access_token, node_token)
     update_douyin_cookies_thread = threading.Thread(target=update_cookies_v2,daemon=True)
     update_douyin_cookies_thread.start()
 
