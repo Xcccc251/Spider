@@ -56,7 +56,7 @@ async def douyin_script(now):
 async def invoke_api():
     global LOCK
     if LOCK:
-        message = f"❌ 脚本执行失败\n开始时间：{THIS_UPDATE_TIME}\n当前时间：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n错误信息：脚本正在执行中，稍后再试"
+        message = f"⚠️ 启动失败\n开始时间：{THIS_UPDATE_TIME}\n当前时间：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n错误信息：脚本正在执行中，稍后再试"
         sendToFeishu(message)
         return {"message": "脚本正在执行中，请稍后再试"}
     now = time.perf_counter()

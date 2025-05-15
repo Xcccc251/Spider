@@ -11,7 +11,7 @@ import feishu_api
 from oss import OSSManager, get_token
 from start import get_random_proxy, logger, add_proxy_to_blacklist, config, THIS_UPDATE_TIME
 
-from trino_client import get_creators_by_dt_douyin, insert_douyin_user_detail, insert_douyin_video_details
+from trino_client import get_creators_by_dt_douyin, get_previous_day_update_creators_by_media, get_tags_by_id_and_media, insert_douyin_user_detail, insert_douyin_video_details, update_tags_by_id_and_media
 from utils import BogusManager
 
 DEFAULT_PARAMS = {
@@ -473,7 +473,8 @@ def get_douyin_user_info_v2(sec_uid):
                 "register_time": get_register_time_by_sec_uid(sec_uid),
                 "avatar_url": data["user"]["avatar_300x300"]["url_list"][0],
                 "signature": data["user"]["signature"],
-                "home_page_url": f"https://www.douyin.com/user/{sec_uid}"
+                "home_page_url": f"https://www.douyin.com/user/{sec_uid}",
+                "seasons_series": str(get_series_by_sec_uid(sec_uid)),
             }
 
             print(user_info)
@@ -555,20 +556,14 @@ def parse_ip_location(input_str):
     return match.group(1).strip() if match else None
 
 
-def get_authors_douyin(authors):
-    author_list = []
-    creator_id_list = get_creators_by_dt_douyin()
-    for author in authors:
-        if str(author["sec_uid"]) in creator_id_list:
-            continue
-        author_list.append(author)
-    return author_list
 
 def get_video_link(sec_uid,aweme_id):
     return f"https://www.douyin.com/user/{sec_uid}?modal_id={aweme_id}"
 
 
+def hashtags_to_array(tag_string) -> list:
 
+    return [tag.strip('#').strip() for tag in tag_string.split() if tag.startswith('#')]
 
 def get_posts_by_sec_uid(sec_uid):
     video_list = []
@@ -616,6 +611,8 @@ def get_posts_by_sec_uid(sec_uid):
                     share = video["statistics"]["share_count"]
                     comment = video["statistics"]["comment_count"]
                     play_count = video["statistics"]["play_count"]
+                    duration = video["duration"]
+                    caption = video["caption"]
                     create_time = time_stamp_to_datetime(video["create_time"])
                     cur_post = {
                         "sec_uid": sec_uid,
@@ -627,7 +624,9 @@ def get_posts_by_sec_uid(sec_uid):
                         "comment": comment,
                         "play_count": play_count,
                         "video_link": get_video_link(sec_uid, aweme_id),
-                        "create_time": create_time
+                        "create_time": create_time,
+                        "duration": duration//1000,
+                        "tags": str(hashtags_to_array(caption))
                     }
                     video_list.append(cur_post)
                 break
@@ -712,64 +711,11 @@ def get_first_post_by_sec_uid(sec_uid):
         return []
     return []
 
-
+THIS_UPDATE_CREATORS_DY = []
 THIS_UPDATE_KEYWORD_NUM_DY = 0
 THIS_UPDATE_CREATOR_NUM_DY = 0
 THIS_UPDATE_VIDEO_NUM_DY = 0
 THIS_UPDATE_KEYWORDS = []
-
-def task_keyword_list_douyin():
-    global THIS_UPDATE_KEYWORD_NUM_DY
-    global THIS_UPDATE_CREATOR_NUM_DY
-    global THIS_UPDATE_VIDEO_NUM_DY
-    start = 2
-    end = 100
-    keyword_list = feishu_api.get_keyword_list_by_range_douyin(access_token, app_token, sheet_keyword_list_douyin, start, end)
-    if len(keyword_list) == 0:
-        logger.info("没有需要查询的关键词")
-        return
-    while len(keyword_list) > 0:
-        print(keyword_list)
-        for row in keyword_list:
-            keyword = row["keyword"]
-            THIS_UPDATE_KEYWORD_NUM_DY += 1
-            THIS_UPDATE_KEYWORDS.append(keyword)
-            logger.info(f"正在查询: {keyword}")
-            author_list = get_top100_authors_by_keyword(keyword)
-            authors = get_authors_douyin(author_list)
-            logger.info(f"需要查询 {len(authors)} 个作者")
-            print(authors)
-            index = 1
-            for author in authors:
-                sec_uid = author["sec_uid"]
-
-                logger.info(f"正在查询第{index}个作者...... {index}/{len(authors)}")
-                THIS_UPDATE_CREATOR_NUM_DY += 1
-                index = index + 1
-
-                if not is_valid_user(sec_uid):
-                    continue
-                logger.info(f"Starting to get user detail,sec_uid:{sec_uid}")
-                user_detail = get_douyin_user_info_v2(sec_uid)
-                if user_detail == {}:
-                    logger.info(f"用户信息查询失败，sec_uid:{sec_uid}")
-                    continue
-                logger.info("用户信息查询完毕，上传数据库......")
-                insert_douyin_user_detail(user_detail)
-                video_details = get_posts_by_sec_uid(sec_uid)
-                if video_details == []:
-                    logger.info(f"没有视频，sec_uid:{sec_uid}")
-                    continue
-                logger.info("视频列表查询完毕，上传数据库......")
-                THIS_UPDATE_VIDEO_NUM_DY += len(video_details)
-                insert_douyin_video_details(video_details, user_detail)
-            logger.info(f"Keyword : {keyword} Done.")
-            feishu_api.update_time_by_rowId(access_token, app_token, sheet_keyword_list_douyin, row["row_id"], THIS_UPDATE_TIME)
-        start = end + 1
-        end = end + 100
-        keyword_list = feishu_api.get_key_list_by_range(access_token, app_token, sheet_keyword_list_douyin, start, end)
-
-
 DETAIL_DATA = []
 DATA_LOCK = threading.Lock()
 INSERT_LOCK = threading.Lock()
@@ -794,7 +740,19 @@ def thread_insert_to_trino():
                 logger.info(f"第{item['index']}个作者 正在上传视频详细......")
                 insert_douyin_video_details(video_details, user_detail)
 
-def task_keyword_list_douyin_v2():
+
+def get_authors_douyin(authors):
+    need_author_list = []
+    not_need_author_list = []
+    creator_id_list = get_creators_by_dt_douyin()
+    for author in authors:
+        if str(author["sec_uid"]) in creator_id_list:
+            not_need_author_list.append(author)
+            continue
+        need_author_list.append(author)
+    return need_author_list,not_need_author_list
+
+def task_keyword_list_douyin_full_update():
     global THIS_UPDATE_KEYWORD_NUM_DY
     global THIS_UPDATE_KEYWORDS
     start = 2
@@ -812,19 +770,31 @@ def task_keyword_list_douyin_v2():
             logger.info(f"正在查询: {keyword}")
             author_list = get_top100_authors_by_keyword(keyword)
             logger.info(f"查询到 {len(author_list)} 个作者")
-            authors = get_authors_douyin(author_list)
-            logger.info(f"需要查询 {len(authors)} 个作者")
-            print(authors)
+            need_author_list,not_need_author_list = get_authors_douyin(author_list)
+            logger.info(f"需要查询 {len(need_author_list)} 个作者")
+            print(f"Need:{need_author_list}")
+            print(f"Not Need:{not_need_author_list}")
             index = 1
-            for author in authors:
+            for author in not_need_author_list:
+                sec_uid = author["sec_uid"]
+                logger.info(f"正在更新作者标签{index}/{len(not_need_author_list)}，sec_uid:{sec_uid}")
+                index += 1
+                tags = get_tags_by_id_and_media(sec_uid, "douyin")
+                if keyword in tags:
+                    continue
+                tags.append(keyword)
+                update_tags_by_id_and_media(tags,sec_uid,"douyin")
+
+            index = 1
+            for author in need_author_list:
                 author['index'] = index
                 index = index + 1
 
             with ThreadPoolExecutor(max_workers=8) as executor:
-                futures = [executor.submit(task_author, author,len(authors)) for author in authors]
+                futures = [executor.submit(task_author, author,len(need_author_list),keyword) for author in need_author_list]
 
             while DETAIL_DATA != [] or INSERT_LOCK.locked():
-                logger.info(f"关键词'{keyword}'的{len(authors)}个作者查询完毕，正在上传数据库......")
+                logger.info(f"关键词'{keyword}'的{len(need_author_list)}个作者查询完毕，正在上传数据库......")
                 time.sleep(1)
 
 
@@ -835,19 +805,23 @@ def task_keyword_list_douyin_v2():
         end = end + 100
         keyword_list = feishu_api.get_key_list_by_range(access_token, app_token, sheet_keyword_list_douyin, start, end)
 
-def task_author(author : dict,sum):
+def task_author(author : dict,sum,keyword):
     global THIS_UPDATE_KEYWORD_NUM_DY
     global THIS_UPDATE_CREATOR_NUM_DY
     global THIS_UPDATE_VIDEO_NUM_DY
+    global THIS_UPDATE_CREATORS_DY
     global DETAIL_DATA
     sec_uid = author["sec_uid"]
     logger.info(f"正在查询第{author['index']}个作者...... {author['index']}/{sum}")
-    THIS_UPDATE_CREATOR_NUM_DY += 1
 
     if not is_valid_user(sec_uid):
         return {},[]
+    THIS_UPDATE_CREATOR_NUM_DY += 1
+    THIS_UPDATE_CREATORS_DY.append(sec_uid)
+
     logger.info(f"Starting to get user detail,sec_uid:{sec_uid}")
     user_detail = get_douyin_user_info_v2(sec_uid)
+    user_detail["tags"] = str([keyword])
     if user_detail == {}:
         logger.info(f"用户信息查询失败，sec_uid:{sec_uid}")
         return {},[]
@@ -869,6 +843,61 @@ def task_author(author : dict,sum):
         DETAIL_DATA.append(data_detail)
 
 
+def get_series_by_sec_uid(sec_uid):
+    series = []
+    cursor = 0
+    max_retries = 3
+    p = 0
+    while p < 25:
+        retries = 0
+        while retries < max_retries:
+            proxy = get_random_proxy()
+            logger.info(f"Using proxy: {proxy}")
+            try:
+                proxy_url = f"http://{proxy['ip']}:{proxy['port']}"
+                proxies = {'http': proxy_url, 'https': proxy_url}
+                kwargs = get_douyin_headers()
+                headers = kwargs["headers"]
+                url = "https://www.douyin.com/aweme/v1/web/mix/list"
+                params = DEFAULT_PARAMS
+                params["sec_user_id"] = sec_uid
+                params["cursor"] = cursor
+                params["count"] = 6
+                a_bogus = BogusManager.ab_model_2_endpoint(params, kwargs["headers"]["User-Agent"])
+                params["a_bogus"] = a_bogus
+                headers["Cookie"] = COOKIES
+
+                response = requests.get(url, headers=headers, params=params, timeout=4)
+                logger.info(f"Response status code: {response.status_code}")
+                result = response.json()
+                cursor = result["cursor"]
+
+                if result["mix_infos"] is None:
+                    logger.info("没有合集")
+                    return series
+
+                length = len(result["mix_infos"])
+                print(f"{length} series found")
+
+                for item in result["mix_infos"]:
+                    series.append(item["mix_name"])
+
+                if result["has_more"] == 1:
+                    logger.info("还有更多合集")
+                    break
+                else:
+                    logger.info("没有更多合集了")
+                    return series
+            except (ProxyError, ConnectionError, Timeout, SSLError) as e:
+                logger.warning(f"Proxy connection failed ({type(e).__name__}): {str(e)}")
+                add_proxy_to_blacklist(proxy["ip"])
+                retries += 1
+                continue
+            except Exception as e:
+                logger.error(f"Unexpected error: {str(e)}", exc_info=True)
+                retries  += 1
+                continue
+    return series
 
 
 
@@ -1023,7 +1052,7 @@ def task_douyin(now):
     global STOP_THREAD
     try:
         thread_update()
-        task_keyword_list_douyin_v2()
+        task_keyword_list_douyin_full_update()
         message = f"✅ DouYin脚本执行完成\n开始时间：{THIS_UPDATE_TIME}\n当前时间：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n本次执行更新了{THIS_UPDATE_KEYWORD_NUM_DY}个关键词:{THIS_UPDATE_KEYWORDS}\n本次执行更新了{THIS_UPDATE_CREATOR_NUM_DY}个作者，{THIS_UPDATE_VIDEO_NUM_DY}个作品\n耗时：{time.perf_counter() - now}秒"
         print(message)
         feishu_api.sendToFeishu(message)
@@ -1031,9 +1060,7 @@ def task_douyin(now):
         STOP_THREAD = True
 
 if __name__ == "__main__":
-    # thread_update()
-    # time.sleep(3)
-    # post_list = get_top100_posts_by_keyword("PUBG")
-    # print(post_list)
-    now = time.perf_counter()
-    task_douyin(now)
+   thread_update()
+   time.sleep(3)
+   task_keyword_list_douyin_full_update()
+

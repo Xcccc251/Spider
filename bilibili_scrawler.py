@@ -1,3 +1,4 @@
+import ast
 import json
 import os
 import queue
@@ -13,8 +14,8 @@ import feishu_api
 from oss import OSSManager, get_token
 from start import STOP_EVENT, logger, config, add_proxy_to_blacklist, get_random_proxy, THIS_UPDATE_TIME, \
     THIS_REQUEST_TIME
-from trino_client import get_creators_by_dt_bilibili, insert_bilibili_user_detail,  \
-    insert_bilibili_video_details
+from trino_client import get_creators_by_dt_bilibili, get_previous_day_update_creators_by_media, get_tags_by_id_and_media, insert_bilibili_user_detail,  \
+    insert_bilibili_video_details, insert_success_log_by_media, update_tags_by_id_and_media
 import urllib
 from functools import reduce
 from http.client import responses
@@ -182,12 +183,12 @@ def save_up_response_to_oss(mid,response,request_id):
 
 
 def get_video_tag_names_by_bvid(bvid):
+    tag_names = []
     retries = 0
     max_retries = 3
     while retries < max_retries:
         proxy = get_random_proxy()
         logger.info(f"Attempt {retries + 1}/{max_retries} with proxy: {proxy}")
-
         try:
             proxy_url = f"http://{proxy['ip']}:{proxy['port']}"
             proxies = {'http': proxy_url, 'https': proxy_url}
@@ -200,16 +201,13 @@ def get_video_tag_names_by_bvid(bvid):
                 "bvid": bvid,
             }
             response = requests.get("https://api.bilibili.com/x/tag/archive/tags", headers=headers,
-                                        params=params,proxies=proxies )
+                                        params=params,proxies=proxies,timeout=4)
 
-            # logger.info(f"Response status code: {response.status_code}")
-
-            # 处理响应数据异常
             if response.status_code == 200:
                 data = response.json()
                 if data.get("data"):
                     tags = response.json().get("data")
-                    tag_names = ""
+
                     res = {
                         "code": response.status_code,
                         "router": "https://api.bilibili.com/x/tag/archive/tags",
@@ -218,14 +216,14 @@ def get_video_tag_names_by_bvid(bvid):
                         "created_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
                     }
                     for tag in tags:
-                        tag_names += tag.get("tag_name") + ","
+                        tag_names.append(tag.get("tag_name"))
                     tag_names = tag_names[:-1]
                     return tag_names, res
                 logger.warning("API response structure unexpected")
-                return {}
+                return [],{}
 
             logger.warning(f"Non-200 status code: {response.status_code}")
-            return {}
+            return [],{}
 
         except (ProxyError, ConnectionError, Timeout, SSLError) as e:
             logger.warning(f"Proxy connection failed ({type(e).__name__}): {str(e)}")
@@ -238,7 +236,7 @@ def get_video_tag_names_by_bvid(bvid):
             break
 
     logger.error(f"Failed after {max_retries} attempts")
-    return {}
+    return [],{}
 
 def get_top100_videos_by_keyword_order(keyword,order):
     videos = []
@@ -320,17 +318,6 @@ def get_top100_videos_owner_mid_by_keyword_order(keyword,order):
         }
         i += 1
     return list(authors_dict.values())
-
-
-def get_authors_bilibili(authors):
-    author_list = []
-    creator_id_list = get_creators_by_dt_bilibili()
-    for author in authors:
-        if str(author["mid"]) in creator_id_list:
-            continue
-        author_list.append(author)
-    return author_list
-
 
 def get_up_card_data_by_mid(mid,request_id):
     """
@@ -417,6 +404,70 @@ def get_videos_count_by_mid(mid):
         except Exception as e:
             logger.error(f"Unexpected error: {str(e)}", exc_info=True)
             break
+
+def get_seasons_series_by_mid(mid):
+    """
+    获取指定mid的系列或合集
+    """
+    retries = 0
+    pn = 1
+    max_retries = 3
+    series = []
+    p = 1
+    while p  < 25:
+        while retries < max_retries:
+            proxy = get_random_proxy()
+            logger.info(f"Using proxy: {proxy}")
+            try:
+                proxy_url = f"http://{proxy['ip']}:{proxy['port']}"
+                proxies = {
+                    'http': proxy_url,
+                    'https': proxy_url
+                }
+                headers = {
+                    'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36',
+                    'X-UA': 'V=1&PN=WebApp&LANG=zh_CN&VN_CODE=102&LOC=CN&PLT=PC&DS=Android&UID=3a96137e-5959-4314-b75c-720b7a719718&OS=Mac+OS&OSV=10.15.7&DT=PC',
+                    'Referer': "https://www.bilibili.com",
+                }
+                url = "https://api.bilibili.com/x/polymer/web-space/seasons_series_list"
+                params = {
+                    "mid": mid,
+                    "page_size": 20,
+                    "page_num": pn,
+                    "web_location": "333.1387"
+                }
+                response = requests.get(url, headers=headers, proxies=proxies, params=params)
+                logger.info(f"Response status code: {response.status_code}")
+
+                if len(response.json()["data"]["items_lists"]["seasons_list"]) == 0 and len(
+                        response.json()["data"]["items_lists"]["series_list"]) == 0:
+                    return str(series)
+
+                for season in response.json()["data"]["items_lists"]["seasons_list"]:
+                    season_name = season["meta"]["name"].replace("合集·", "", 1).strip()
+                    series.append(season_name)
+                for item in response.json()["data"]["items_lists"]["series_list"]:
+                    item_name = item["meta"]["name"]
+                    series.append(item_name)
+                break
+
+            except (ProxyError, ConnectionError, Timeout, SSLError) as e:
+                logger.warning(f"Proxy connection failed ({type(e).__name__}): {str(e)}")
+                add_proxy_to_blacklist(proxy["ip"])
+                retries += 1
+                time.sleep(1)  # 失败后等待1秒再重试
+
+            except Exception as e:
+                logger.error(f"Unexpected error: {str(e)}", exc_info=True)
+                retries += 1
+                time.sleep(1)  # 失败后等待1秒再重试
+        pn += 1
+        p += 1
+
+    return str(series)
+
+
+
 
 def get_video_bvid_by_number_and_mid(mid,number):
     """
@@ -547,6 +598,7 @@ def get_video_detail_by_bvid(bvid):
         return {}
     if data.get("duration") is None:
         return {}
+    tags,res = get_video_tag_names_by_bvid(bvid)
     video_detail = {
         "bvid" : bvid,
         "title" : data.get("title"),
@@ -561,7 +613,8 @@ def get_video_detail_by_bvid(bvid):
         "share" : data.get("stat").get("share"),
         "good" : 0, # 无
         "dislike" : 0, # dislike恒为0
-        "video_link" : get_video_link_by_bvid(bvid)
+        "video_link" : get_video_link_by_bvid(bvid),
+        "tags" : str(tags)
     }
     response = {
         "video_response" : video_response,
@@ -617,6 +670,7 @@ def get_up_detail_by_mid(mid):
         "email" : "",
         "register_date" : get_register_timedate_by_mid(mid),
         "link" : get_up_link_by_mid(mid),
+        "seasons_series" : get_seasons_series_by_mid(mid)
     }
     return up_detail
 
@@ -846,18 +900,65 @@ def get_all_videos_by_mid(mid):
 #         up_list = feishu_api.get_up_list_by_range(access_token,spreadsheet_token,sheet_up_list,start, end)
 
 
-
+THIS_UPDATE_CREATORS = []
 THIS_UPDATE_KEYWORD_NUM = 0
 THIS_UPDATE_KEYWORDS = []
 THIS_UPDATE_CREATOR_NUM = 1
 THIS_UPDATE_VIDEO_NUM = 0
 ALL_TRINO_TIME_BILIBILI = 10.0
 
-def task_keyword_list_bilibili():
+
+def get_authors_bilibili(authors):
+    need_author_list = []
+    not_need_author_list = []
+    creator_id_list = get_creators_by_dt_bilibili()
+    for author in authors:
+        if str(author["mid"]) in creator_id_list:
+            not_need_author_list.append(author)
+            continue
+        need_author_list.append(author)
+    return need_author_list,not_need_author_list
+
+
+
+def task_keyword_list_bilibili_incremental_update():
+    logger.info("开始增量更新bilibili关键词作者")
+    global ALL_TRINO_TIME_BILIBILI
+    global THIS_UPDATE_CREATORS
+    global THIS_UPDATE_CREATOR_NUM
+    global THIS_UPDATE_VIDEO_NUM
+    previous_creators = get_previous_day_update_creators_by_media("bilibili")
+    need_update_creators = []
+    for mid in previous_creators:
+        if mid not in THIS_UPDATE_CREATORS:
+            need_update_creators.append(mid)
+
+    logger.info(f"需要增量更新的作者数量为:{len(need_update_creators)}")
+
+    THIS_UPDATE_CREATOR_NUM  = len(need_update_creators)
+    for mid in need_update_creators:
+        logger.info(f"正在增量更新作者mid:{mid}")
+        up_detail = get_up_detail_by_mid(mid)
+        up_detail["tags"] = str(get_tags_by_id_and_media(mid,"bilibili"))
+        logger.info("用户信息查询完毕，上传数据库......")
+        start = time.time()
+        insert_bilibili_user_detail(up_detail)
+        ALL_TRINO_TIME_BILIBILI += time.time() - start
+        logger.info(f"Starting to get videos for up {mid}")
+        video_details = get_500_videos_by_mid(mid)
+        logger.info("视频列表查询完毕，上传数据库......")
+        start = time.time()
+        insert_bilibili_video_details(video_details, up_detail)
+        THIS_UPDATE_VIDEO_NUM  += len(video_details)
+        ALL_TRINO_TIME_BILIBILI += time.time() - start
+
+
+def task_keyword_list_bilibili_full_update():
     global ALL_TRINO_TIME_BILIBILI
     global THIS_UPDATE_KEYWORD_NUM
     global THIS_UPDATE_CREATOR_NUM
     global THIS_UPDATE_VIDEO_NUM
+    global THIS_UPDATE_CREATORS
     global THIS_UPDATE_KEYWORDS
     start = 2
     end = 100
@@ -874,20 +975,38 @@ def task_keyword_list_bilibili():
             logger.info(f"正在查询: {keyword}")
             author_list = get_top100_videos_owner_mid_by_keyword_order(keyword, order_by_views)
             print(author_list)
-            authors = get_authors_bilibili(author_list)
-            logger.info(f"需要查询 {len(authors)} 个作者")
-            THIS_UPDATE_CREATOR_NUM  += len(authors)
-            print(authors)
+            need_author_list,not_need_author_list = get_authors_bilibili(author_list)
+
+            print(f"need:{need_author_list}")
+            print(f"not need:{not_need_author_list}")
+
+            logger.info(f"需要查询 {len(need_author_list)} 个作者")
+            print(need_author_list)
             index = 1
-            for author in authors:
+            for author in not_need_author_list:
                 mid = author["mid"]
-                logger.info(f"正在查询第{index}个作者...... {index}/{len(authors)}")
+                logger.info(f"更新作者标签，mid:{mid}")
+                tags = get_tags_by_id_and_media(mid, "bilibili")
+                if keyword in tags:
+                    continue
+                tags.append(keyword)
+                update_tags_by_id_and_media(tags,mid,"bilibili")
+ 
+                
+
+            for author in need_author_list:
+                mid = author["mid"]
+                logger.info(f"正在查询第{index}个作者...... {index}/{len(need_author_list)}")
                 index = index + 1
                 if not is_valid_up(mid):
                     continue
+
+                THIS_UPDATE_CREATORS.append(mid)
+                THIS_UPDATE_CREATOR_NUM  += 1
                 logger.info(f"Starting to get up detail,mid:{mid}")
                 up_detail = get_up_detail_by_mid(mid)
                 logger.info("用户信息查询完毕，上传数据库......")
+                up_detail["tags"] = str([keyword])
                 start = time.time()
                 insert_bilibili_user_detail(up_detail)
                 ALL_TRINO_TIME_BILIBILI += time.time() - start
@@ -1000,15 +1119,15 @@ def update_oss_manager():
             logger.error(f"更新OSS manager时出错: {e}")
     logger.info("OSS manager update thread stopped")
 
-
-
-
 def task_bilibili(now):
     global STOP_THREAD
     try:
         thread_update()
-        task_keyword_list_bilibili()
-        # time.sleep(10)
+
+        task_keyword_list_bilibili_full_update()
+        task_keyword_list_bilibili_incremental_update()
+
+        insert_success_log_by_media("bilibili")
 
         message = f"✅ BiliBili脚本执行完成\n开始时间：{THIS_UPDATE_TIME}\n当前时间：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n本次执行更新了{THIS_UPDATE_KEYWORD_NUM}个关键词:{THIS_UPDATE_KEYWORDS}\n本次执行更新了{THIS_UPDATE_CREATOR_NUM}个作者，{THIS_UPDATE_VIDEO_NUM}个作品\n耗时：{time.perf_counter() - now}秒,上传数据库总用时：{ALL_TRINO_TIME_BILIBILI}秒"
         print(message)
@@ -1020,5 +1139,5 @@ def task_bilibili(now):
 
 
 
-# if __name__ == "__main__":
-#     task_bilibili()
+if __name__ == "__main__":
+    task_bilibili(time.perf_counter())

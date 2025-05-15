@@ -1,4 +1,5 @@
-from datetime import datetime
+import ast
+from datetime import datetime, timedelta
 from impala.dbapi import connect
 import time
 class Presto(object):
@@ -199,7 +200,9 @@ def insert_bilibili_user_detail(up_detail):
         '{gender}',
         '{up_detail["register_date"]}',
         DATE_TRUNC('second',CURRENT_TIMESTAMP),
-        DATE_TRUNC('second',CURRENT_TIMESTAMP))
+        DATE_TRUNC('second',CURRENT_TIMESTAMP),
+        '{up_detail["tags"].replace("'", "''")}',
+        '{up_detail["seasons_series"].replace("'","''")}')
     """
     # presto_t.run_sync(sql, False, 'trino')
     run_sql_sync(sql)
@@ -245,7 +248,10 @@ def insert_bilibili_video_details(video_details, up_detail):
             '{gender}',
             '{video_detail["pubdate"]}',
             DATE_TRUNC('second',CURRENT_TIMESTAMP),
-            DATE_TRUNC('second',CURRENT_TIMESTAMP))
+            DATE_TRUNC('second',CURRENT_TIMESTAMP),
+            '{video_detail["tags"].replace("'", "''")}',
+            '{video_detail["duration"]}'
+            )
         """
         value_list.append(value)
 
@@ -262,26 +268,29 @@ def insert_bilibili_video_details(video_details, up_detail):
             p += 1
 
 
-def insert_douyin_user_detail(up_detail):
+def insert_douyin_user_detail(user_detail):
     gender = "unknown"
     sql = f"""
         INSERT INTO iceberg.dap_dw.koc_creators
         VALUES
         ('{str(datetime.now().date())}',
         'douyin',
-        '{up_detail["sec_uid"]}',
-        '{up_detail["nickname"].replace("'", "''")}',
-        '{up_detail["home_page_url"].replace("'", "''")}',
-        '{up_detail["avatar_url"].replace("'", "''")}',
+        '{user_detail["sec_uid"]}',
+        '{user_detail["nickname"].replace("'", "''")}',
+        '{user_detail["home_page_url"].replace("'", "''")}',
+        '{user_detail["avatar_url"].replace("'", "''")}',
         '',
-        '{up_detail["ip_location"]}',
-        '{up_detail["follower_count"]}',
+        '{user_detail["ip_location"]}',
+        '{user_detail["follower_count"]}',
         '',
         '',
         '{gender}',
-        '{up_detail["register_time"]}',
+        '{user_detail["register_time"]}',
         DATE_TRUNC('second',CURRENT_TIMESTAMP),
-        DATE_TRUNC('second',CURRENT_TIMESTAMP))
+        DATE_TRUNC('second',CURRENT_TIMESTAMP),
+        '{user_detail["tags"].replace("'", "''")}',
+        '{user_detail["seasons_series"].replace("'","''")}'
+        )
     """
     # presto_t.run_sync(sql, False, 'trino')
     run_sql_sync(sql)
@@ -318,7 +327,10 @@ def insert_douyin_video_details(video_details, user_detail):
             '{gender}',
             '{video_detail["create_time"]}',
             DATE_TRUNC('second',CURRENT_TIMESTAMP),
-            DATE_TRUNC('second',CURRENT_TIMESTAMP))
+            DATE_TRUNC('second',CURRENT_TIMESTAMP),
+            '{video_detail["tags"].replace("'", "''")}',
+            '{video_detail["duration"]}'
+            )
         """
         value_list.append(value)
 
@@ -351,6 +363,8 @@ def get_creators_by_dt_douyin():
         where dt = '{get_dt()}' and media = 'douyin'
     """
     rows = run_sql(sql)
+    if rows is None:
+        return creator_id_list
     for row in rows:
         creator_id_list.append(row[0])
     return creator_id_list
@@ -372,13 +386,86 @@ def get_dt():
     return str(datetime.now().date())
 
 
-def main():
-    # sql = "select * from iceberg.dap_dw.koc_posts where creator_id = '11073'"
-    dt = get_dt()
-    sql = f"select count(*) from iceberg.dap_dw.koc_creators where dt = '{dt}'"
+def get_previous_dt(media):
+    try:
+        sql = f"""
+            SELECT *
+            FROM iceberg.dap_dw.koc_logs
+            WHERE media = '{media}'
+            ORDER BY CAST(dt AS DATE) DESC
+        """
+        rows = run_sql(sql)
+        return rows[0][0]
+    except Exception as e:
+        print(e)
+        return ""
+
+def get_previous_day_update_creators_by_media(media):
+    previous_dt = get_previous_dt(media)
+    if previous_dt == "":
+        return []
+    previous_day_creators = []
+
+    sql = f"""
+        select creator_id from iceberg.dap_dw.koc_creators
+        where dt = '{previous_dt}' and media = '{media}'
+    """
     rows = run_sql(sql)
     for row in rows:
-        print(row)
+        previous_day_creators.append(row[0])
+    return previous_day_creators
+
+def get_tags_by_id_and_media(id,media):
+    sql = f"""
+        select dt,tags from iceberg.dap_dw.koc_creators
+        where creator_id = '{id}' and media = '{media}'
+        order by cast(dt as date) desc
+    """
+    rows = run_sql(sql)
+    for row in rows:
+        if row[1] is None:
+            return []
+        return str_list_to_list(row[1])
+
+def str_list_to_list(str_list) -> list:
+    real_list = ast.literal_eval(str_list)
+    return real_list
+
+
+def update_tags_by_id_and_media(tags,id,media):
+    tags_str = str(tags)
+    sql = f"""
+        update iceberg.dap_dw.koc_creators
+        set tags = '{tags_str.replace("'", "''")}'
+        where creator_id = '{id}' and media = '{media}'
+    """
+    run_sql(sql)
+
+
+def insert_success_log_by_media(media):
+    dt = get_dt()
+    sql = f"""
+        insert into iceberg.dap_dw.koc_logs
+        values ('{dt}','{media}','SUCCESS')
+    """
+    run_sql(sql)
+
+
+def main():
+    print(get_tags_by_id_and_media('395153972','bilibili'))
+
+
+    # tags = ['英雄联盟']
+    # update_tags_by_id_and_media(tags,'11423506','bilibili')
+
+    # sql = "select * from iceberg.dap_dw.koc_posts where creator_id = '11073'"
+    dt = get_dt()
+    # get_previous_day_update_creators('bilibili')
+    # print(get_previous_day_update_creators())
+    # sql = f"select count(*) from iceberg.dap_dw.koc_creators where dt = '2025-05-12' and media = 'bilibili'"
+    # rows = run_sql(sql)
+    # for row in rows:
+    #     print(row)
     # sql = "select creator_id from iceberg.dap_dw.koc_creators"
     #
     # all_creator_id_list = []
@@ -388,49 +475,7 @@ def main():
     #     print(row)
     # print(len(all_creator_id_list))
     #
-    # has_post_creator_id_list = []
-    #
-    # sql = "select creator_id,count(*) as sum from iceberg.dap_dw.koc_posts group by creator_id "
-    # rows = run_sql(sql)
-    # for row in rows:
-    #     has_post_creator_id_list.append(row[0])
-    #     print(row)
-    # print(len(has_post_creator_id_list))
-    #
-    # not_post_creator_id_list = []
-    #
-    # for id in all_creator_id_list:
-    #     if id not in has_post_creator_id_list:
-    #         not_post_creator_id_list.append(id)
-    # print(len(not_post_creator_id_list))
-    # print(not_post_creator_id_list)
 
-
-    # sql = "select * from iceberg.dap_dw.koc_posts where creator_id = '3066511'"
-    # rows = presto.run_sync(sql, True, 'trino')
-    # for row in rows:
-    #     print(row)
-
-    # sql = '''
-    # SELECT
-    # c.creator_id,
-    # COUNT(p.creator_id) AS post_count
-    # FROM
-    #     iceberg.dap_dw.koc_creators c
-    # LEFT JOIN
-    #     iceberg.dap_dw.koc_creators p
-    # ON c.creator_id = p.creator_id
-    # GROUP BY
-    #     c.creator_id'''
-    # rows = run_sql(sql)
-    # for row in rows:
-    #     print(row)
-    # rows = presto.run_sync(sql, True, 'trino')
-    # for row in rows:
-    #     print(row)
-
-
-    # print(is_added_by_mid('403637371'))
 
 if __name__ == '__main__':
     main()
