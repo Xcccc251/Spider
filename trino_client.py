@@ -122,9 +122,7 @@ config = {
     "timeout": 600  # sql执行单次RPC调用超时时间
 }
 
-# 建立连接
-conn = connect(**config)
-cursor = conn.cursor()
+
 
 def result_iterator( cursor, buffer=1000):
     while True:
@@ -135,6 +133,9 @@ def result_iterator( cursor, buffer=1000):
             yield result
 
 def run_sql(sql):
+    # 建立连接
+    conn = connect(**config)
+    cursor = conn.cursor()
     try:
         cursor.execute_async(sql)
         # 轮询状态
@@ -158,6 +159,9 @@ def run_sql(sql):
         print(e)
 
 def run_sql_sync(sql):
+    # 建立连接
+    conn = connect(**config)
+    cursor = conn.cursor()
     try:
         cursor.execute(sql)
         # 拉取结果
@@ -208,7 +212,6 @@ def insert_bilibili_user_detail(up_detail):
     run_sql_sync(sql)
 
 def insert_bilibili_video_details(video_details, up_detail):
-    presto_t = Presto()
     gender = ""
     if up_detail["sex"] == "女":
         gender = "female"
@@ -221,129 +224,144 @@ def insert_bilibili_video_details(video_details, up_detail):
     batch_size = 600  # 每批插入600条
     total_videos = len(video_details)
     p = 1
-
-    for i, video_detail in enumerate(video_details, 1):
-        value = f"""
-            (
-            '{str(datetime.now().date())}',
-            'bilibili',
-            '{video_detail["uid"]}',
-            '{video_detail["bvid"]}',
-            '{video_detail["title"].replace("'", "''")}',
-            '{video_detail["video_link"].replace("'", "''")}',
-            '{video_detail["view"]}',
-            '{video_detail["like"]}',
-            '{video_detail["share"]}',
-            '{video_detail["reply"]}',
-            '0',
-            '0',
-            '{video_detail["favorite"]}',
-            '{video_detail["coin"]}',
-            '{video_detail["danmaku"]}',
-            '',
-            '',
-            '{up_detail["fans"]}',
-            '',
-            '',
-            '{gender}',
-            '{video_detail["pubdate"]}',
-            DATE_TRUNC('second',CURRENT_TIMESTAMP),
-            DATE_TRUNC('second',CURRENT_TIMESTAMP),
-            '{video_detail["tags"].replace("'", "''")}',
-            '{video_detail["duration"]}'
-            )
-        """
-        value_list.append(value)
-
-        if i % batch_size == 0 or i == total_videos:
-            sql = f"""
-                INSERT INTO iceberg.dap_dw.koc_posts
-                VALUES
-                {",".join(value_list)}
+    try:
+        for i, video_detail in enumerate(video_details, 1):
+            value = f"""
+                (
+                '{str(datetime.now().date())}',
+                'bilibili',
+                '{video_detail["uid"]}',
+                '{video_detail["bvid"]}',
+                '{video_detail["title"].replace("'", "''")}',
+                '{video_detail["video_link"].replace("'", "''")}',
+                '{video_detail["view"]}',
+                '{video_detail["like"]}',
+                '{video_detail["share"]}',
+                '{video_detail["reply"]}',
+                '0',
+                '0',
+                '{video_detail["favorite"]}',
+                '{video_detail["coin"]}',
+                '{video_detail["danmaku"]}',
+                '',
+                '',
+                '{up_detail["fans"]}',
+                '',
+                '',
+                '{gender}',
+                '{video_detail["pubdate"]}',
+                DATE_TRUNC('second',CURRENT_TIMESTAMP),
+                DATE_TRUNC('second',CURRENT_TIMESTAMP),
+                '{video_detail["tags"].replace("'", "''")}',
+                '{video_detail["duration"]}'
+                )
             """
-            # presto_t.run_sync(sql, False, 'trino')
-            run_sql_sync(sql)
-            value_list = []  # 清空当前批次
-            print(f"第{p}批已上传完成......")
-            p += 1
+            value_list.append(value)
+
+            if i % batch_size == 0 or i == total_videos:
+                sql = f"""
+                    INSERT INTO iceberg.dap_dw.koc_posts
+                    VALUES
+                    {",".join(value_list)}
+                """
+                # presto_t.run_sync(sql, False, 'trino')
+                run_sql_sync(sql)
+                value_list = []  # 清空当前批次
+                print(f"第{p}批已上传完成......")
+                p += 1
+    except Exception as e:
+        print(e)
+        return
+
+
 
 
 def insert_douyin_user_detail(user_detail):
-    gender = "unknown"
-    sql = f"""
-        INSERT INTO iceberg.dap_dw.koc_creators
-        VALUES
-        ('{str(datetime.now().date())}',
-        'douyin',
-        '{user_detail["sec_uid"]}',
-        '{user_detail["nickname"].replace("'", "''")}',
-        '{user_detail["home_page_url"].replace("'", "''")}',
-        '{user_detail["avatar_url"].replace("'", "''")}',
-        '',
-        '{user_detail["ip_location"]}',
-        '{user_detail["follower_count"]}',
-        '',
-        '',
-        '{gender}',
-        '{user_detail["register_time"]}',
-        DATE_TRUNC('second',CURRENT_TIMESTAMP),
-        DATE_TRUNC('second',CURRENT_TIMESTAMP),
-        '{user_detail["tags"].replace("'", "''")}',
-        '{user_detail["seasons_series"].replace("'","''")}'
-        )
-    """
-    # presto_t.run_sync(sql, False, 'trino')
-    run_sql_sync(sql)
+    try:
+        gender = "unknown"
+        sql = f"""
+            INSERT INTO iceberg.dap_dw.koc_creators
+            VALUES
+            ('{str(datetime.now().date())}',
+            'douyin',
+            '{user_detail["sec_uid"]}',
+            '{user_detail["nickname"].replace("'", "''")}',
+            '{user_detail["home_page_url"].replace("'", "''")}',
+            '{user_detail["avatar_url"].replace("'", "''")}',
+            '',
+            '{user_detail["ip_location"]}',
+            '{user_detail["follower_count"]}',
+            '',
+            '',
+            '{gender}',
+            '{user_detail["register_time"]}',
+            DATE_TRUNC('second',CURRENT_TIMESTAMP),
+            DATE_TRUNC('second',CURRENT_TIMESTAMP),
+            '{user_detail["tags"].replace("'", "''")}',
+            '{user_detail["seasons_series"].replace("'","''")}'
+            )
+        """
+        # presto_t.run_sync(sql, False, 'trino')
+        run_sql_sync(sql)
+    except Exception as e:
+        print(f"上传数据库出错:{e}")
+        return
+
 
 def insert_douyin_video_details(video_details, user_detail):
     gender = "unknown"
     value_list = []
     batch_size = 600
     total_videos = len(video_details)
-
-    for i, video_detail in enumerate(video_details, 1):
-        value = f"""
-            (
-            '{str(datetime.now().date())}',
-            'douyin',
-            '{video_detail["sec_uid"]}',
-            '{video_detail["aweme_id"]}',
-            '{video_detail["title"].replace("'", "''")}',
-            '{video_detail["video_link"].replace("'", "''")}',
-            '0',
-            '{video_detail["like"]}',
-            '{video_detail["share"]}',
-            '{video_detail["comment"]}',
-            '0',
-            '0',
-            '{video_detail["collect"]}',
-            '0',
-            '0',
-            '',
-            '',
-            '{user_detail["follower_count"]}',
-            '',
-            '',
-            '{gender}',
-            '{video_detail["create_time"]}',
-            DATE_TRUNC('second',CURRENT_TIMESTAMP),
-            DATE_TRUNC('second',CURRENT_TIMESTAMP),
-            '{video_detail["tags"].replace("'", "''")}',
-            '{video_detail["duration"]}'
-            )
-        """
-        value_list.append(value)
-
-
-        if i % batch_size == 0 or i == total_videos:
-            sql = f"""
-                INSERT INTO iceberg.dap_dw.koc_posts
-                VALUES
-                {",".join(value_list)}
+    try:
+        for i, video_detail in enumerate(video_details, 1):
+            value = f"""
+                (
+                '{str(datetime.now().date())}',
+                'douyin',
+                '{video_detail["sec_uid"]}',
+                '{video_detail["aweme_id"]}',
+                '{video_detail["title"].replace("'", "''")}',
+                '{video_detail["video_link"].replace("'", "''")}',
+                '0',
+                '{video_detail["like"]}',
+                '{video_detail["share"]}',
+                '{video_detail["comment"]}',
+                '0',
+                '0',
+                '{video_detail["collect"]}',
+                '0',
+                '0',
+                '',
+                '',
+                '{user_detail["follower_count"]}',
+                '',
+                '',
+                '{gender}',
+                '{video_detail["create_time"]}',
+                DATE_TRUNC('second',CURRENT_TIMESTAMP),
+                DATE_TRUNC('second',CURRENT_TIMESTAMP),
+                '{video_detail["tags"].replace("'", "''")}',
+                '{video_detail["duration"]}'
+                )
             """
-            # presto_t.run_sync(sql, False, 'trino')
-            run_sql_sync(sql)
-            value_list = []  # 清空当前批次
+            value_list.append(value)
+
+
+            if i % batch_size == 0 or i == total_videos:
+                sql = f"""
+                    INSERT INTO iceberg.dap_dw.koc_posts
+                    VALUES
+                    {",".join(value_list)}
+                """
+                # presto_t.run_sync(sql, False, 'trino')
+                run_sql_sync(sql)
+                value_list = []  # 清空当前批次
+    except Exception as e:
+        print(f"上传数据库出错:{e}")
+        return
+
+
 
 def get_creators_by_dt_bilibili():
     creator_id_list = []
@@ -415,6 +433,17 @@ def get_previous_day_update_creators_by_media(media):
         previous_day_creators.append(row[0])
     return previous_day_creators
 
+def get_this_day_update_creators_by_media(media):
+    dt = get_dt()
+    this_day_creators = []
+    sql = f"""
+        select creator_id from iceberg.dap_dw.koc_creators
+        where dt = '{dt}' and media = '{media}'
+    """
+    rows = run_sql(sql)
+    for row in rows:
+        this_day_creators.append(row[0])
+    return this_day_creators
 def get_tags_by_id_and_media(id,media):
     sql = f"""
         select dt,tags from iceberg.dap_dw.koc_creators
