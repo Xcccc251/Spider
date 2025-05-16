@@ -11,7 +11,7 @@ import feishu_api
 from oss import OSSManager, get_token
 from start import get_random_proxy, logger, add_proxy_to_blacklist, config, THIS_UPDATE_TIME
 
-from trino_client import get_creators_by_dt_douyin, get_previous_day_update_creators_by_media, get_tags_by_id_and_media, insert_douyin_user_detail, insert_douyin_video_details, update_tags_by_id_and_media
+from trino_client import get_creators_by_dt_douyin, get_previous_day_update_creators_by_media, get_tags_by_id_and_media, insert_douyin_user_detail, insert_douyin_video_details, insert_success_log_by_media, update_tags_by_id_and_media
 from utils import BogusManager
 
 DEFAULT_PARAMS = {
@@ -128,10 +128,15 @@ def get_search_id(keyword):
                 logger.error(f"status_code = {2484}")
             logger.info(f"获取search_id成功:{response.json().get('log_pb').get('impr_id')}")
             return response.json().get("log_pb").get("impr_id")
-        except ProxyError:
-            logger.error("代理连接失败，正在尝试使用其他代理...")
+        except (ProxyError, ConnectionError, Timeout, SSLError) as e:
+            logger.warning(f"Proxy connection failed ({type(e).__name__})")
             add_proxy_to_blacklist(proxy["ip"])
             retries += 1
+            time.sleep(1)  # 失败后等待1秒再重试
+        except Exception as e:
+            logger.error(f"Unexpected error: {str(e)}", exc_info=True)
+            retries += 1
+            
 
 
 def get_top100_posts_by_keyword_normal(keyword):
@@ -342,7 +347,7 @@ def get_top100_posts_by_keyword(keyword):
             except Exception as e:
                 logger.error(f"Unexpected error: {str(e)}", exc_info=True)
                 retries += 1
-                break
+
         p += 1
         page += 1
         if not has_more or p > 15:
@@ -412,26 +417,6 @@ def gen_ttwid() -> str:
             retries += 1
             time.sleep(5)
             continue
-
-
-# def get_cookies():
-#     logger.info("Update Cookies ...")
-#     global COOKIES
-#     options = ChromiumOptions()
-#     options.headless()
-#     options.set_argument('--disable-blink-features=AutomationControlled')
-#     dp = ChromiumPage(addr_or_opts=options)
-#     dp.get("https://www.douyin.com")
-#     runCookies = ""
-#     for data in dp.cookies():
-#         if data['name'] == "ttwid":
-#             ttwid = gen_ttwid()
-#             runCookies += "ttwid=" + ttwid + "; "
-#             continue
-#         runCookies += data['name'] + "=" + data['value'] + "; "
-#     with COOKIES_LOCK:
-#         COOKIES = runCookies
-#     return runCookies
 
 def get_douyin_user_info_v2(sec_uid):
     retries = 0
@@ -536,7 +521,7 @@ def get_register_time_by_sec_uid(sec_uid):
 
         except Exception as e:
             logger.error(f"Unexpected error: {str(e)}", exc_info=True)
-            break
+            retreis += 1
     return ""
 
 
@@ -726,19 +711,25 @@ def thread_insert_to_trino():
             DETAIL_DATA.clear()
         with INSERT_LOCK:
             for item in detail:
-                logger.info(f"第{item['index']}个作者 正在上传数据库......")
-                user_detail = item["user_detail"]
-                video_details = item["video_details"]
+                try:
+                    logger.info(f"第{item['index']}个作者 正在上传数据库......")
+                    user_detail = item["user_detail"]
+                    video_details = item["video_details"]
 
-                if user_detail == {}:
-                    continue
-                logger.info(f"第{item['index']}个作者 正在上传用户详细......")
-                insert_douyin_user_detail(user_detail)
+                    if user_detail == {}:
+                        continue
+                    logger.info(f"第{item['index']}个作者 正在上传用户详细......")
+                    insert_douyin_user_detail(user_detail)
 
-                if video_details == []:
+                    if video_details == []:
+                        continue
+                    logger.info(f"第{item['index']}个作者 正在上传视频详细......")
+                    insert_douyin_video_details(video_details, user_detail)
+                    logger.info(f"第{item['index']}个作者 上传完成")
+                except  Exception as e:
+                    logger.error(f"Unexpected error: {str(e)}", exc_info=True)
                     continue
-                logger.info(f"第{item['index']}个作者 正在上传视频详细......")
-                insert_douyin_video_details(video_details, user_detail)
+
 
 
 def get_authors_douyin(authors):
@@ -793,10 +784,23 @@ def task_keyword_list_douyin_full_update():
             with ThreadPoolExecutor(max_workers=8) as executor:
                 futures = [executor.submit(task_author, author,len(need_author_list),keyword) for author in need_author_list]
 
-            while DETAIL_DATA != [] or INSERT_LOCK.locked():
-                logger.info(f"关键词'{keyword}'的{len(need_author_list)}个作者查询完毕，正在上传数据库......")
-                time.sleep(1)
+            start_time = time.time()
+            timeout = 20 * 60
 
+            while DETAIL_DATA != [] or INSERT_LOCK.locked():
+                current_time = time.time()
+                elapsed_time = current_time - start_time
+                
+                # 检查是否超时
+                if elapsed_time > timeout:
+                    logger.warning(f"等待数据库上传超过20分钟，强制结束等待")
+                    break
+                logger.info(f"关键词'{keyword}'的{len(need_author_list)}个作者查询完毕，正在上传数据库......")
+                time.sleep(5)
+            
+            DETAIL_DATA.clear()
+            if INSERT_LOCK.locked():
+                INSERT_LOCK.release()
 
 
             logger.info(f"Keyword : {keyword} Done.")
@@ -1008,8 +1012,8 @@ def thread_update():
     feishu_token_update_thread = threading.Thread(target=update_feishu_token, daemon=True)
     feishu_token_update_thread.start()
 
-    feishu_token_update_thread = threading.Thread(target=thread_insert_to_trino, daemon=True)
-    feishu_token_update_thread.start()
+    thread_insert_to_trino_thread = threading.Thread(target=thread_insert_to_trino, daemon=True)
+    thread_insert_to_trino_thread.start()
 
 
 def is_more_than_180_days(time_str, time_format="%Y-%m-%d %H:%M:%S"):
@@ -1045,14 +1049,13 @@ def is_valid_user(sec_uid):
     logger.info(f"User {sec_uid} is more than 180 days, skipping...")
     return False
 
-
-
-
 def task_douyin(now):
     global STOP_THREAD
     try:
+        STOP_THREAD = False
         thread_update()
         task_keyword_list_douyin_full_update()
+        insert_success_log_by_media("douyin")
         message = f"✅ DouYin脚本执行完成\n开始时间：{THIS_UPDATE_TIME}\n当前时间：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n本次执行更新了{THIS_UPDATE_KEYWORD_NUM_DY}个关键词:{THIS_UPDATE_KEYWORDS}\n本次执行更新了{THIS_UPDATE_CREATOR_NUM_DY}个作者，{THIS_UPDATE_VIDEO_NUM_DY}个作品\n耗时：{time.perf_counter() - now}秒"
         print(message)
         feishu_api.sendToFeishu(message)
@@ -1060,7 +1063,6 @@ def task_douyin(now):
         STOP_THREAD = True
 
 if __name__ == "__main__":
-   thread_update()
-   time.sleep(3)
-   task_keyword_list_douyin_full_update()
+    task_douyin(time.perf_counter())
+
 

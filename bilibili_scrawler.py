@@ -14,7 +14,7 @@ import feishu_api
 from oss import OSSManager, get_token
 from start import STOP_EVENT, logger, config, add_proxy_to_blacklist, get_random_proxy, THIS_UPDATE_TIME, \
     THIS_REQUEST_TIME
-from trino_client import get_creators_by_dt_bilibili, get_previous_day_update_creators_by_media, get_tags_by_id_and_media, insert_bilibili_user_detail,  \
+from trino_client import get_creators_by_dt_bilibili, get_previous_day_update_creators_by_media, get_tags_by_id_and_media, get_this_day_update_creators_by_media, insert_bilibili_user_detail,  \
     insert_bilibili_video_details, insert_success_log_by_media, update_tags_by_id_and_media
 import urllib
 from functools import reduce
@@ -255,8 +255,9 @@ def get_videos_by_keyword_page_order(keyword,page,order):
             proxies = {'http': proxy_url, 'https': proxy_url}
 
             headers = {
-                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/118.0.0.0 Safari/537.36",
-                "Referer": "https://www.bilibili.com",
+                'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36',
+                'X-UA': 'V=1&PN=WebApp&LANG=zh_CN&VN_CODE=102&LOC=CN&PLT=PC&DS=Android&UID=3a96137e-5959-4314-b75c-720b7a719718&OS=Mac+OS&OSV=10.15.7&DT=PC',
+                'Referer': "https://www.bilibili.com",
             }
 
             params = {'search_type': "video", 'keyword': keyword, 'page': page, 'order': order}
@@ -264,7 +265,7 @@ def get_videos_by_keyword_page_order(keyword,page,order):
             signed_params = encWbi(params, img_key, sub_key)
 
             with requests.Session() as session:
-                session.get("https://bilibili.com", headers=headers, timeout=5)
+                # session.get("https://bilibili.com", headers=headers, timeout=5,proxies=proxies)
                 response = session.get(
                     "https://api.bilibili.com/x/web-interface/wbi/search/type",
                     headers=headers,
@@ -361,7 +362,8 @@ def get_up_card_data_by_mid(mid,request_id):
 
         except Exception as e:
             logger.error(f"Unexpected error: {str(e)}", exc_info=True)
-            break
+            retries += 1
+    return {}
 
 def get_videos_count_by_mid(mid):
     """
@@ -465,9 +467,6 @@ def get_seasons_series_by_mid(mid):
         p += 1
 
     return str(series)
-
-
-
 
 def get_video_bvid_by_number_and_mid(mid,number):
     """
@@ -657,6 +656,8 @@ def get_up_link_by_mid(mid):
 def get_up_detail_by_mid(mid):
     request_id = uuid.uuid4()
     data = get_up_card_data_by_mid(mid,request_id)
+    if data == {}:
+        return {}
     print(data.get("card"))
     up_detail = {
         "uid" : mid,
@@ -907,7 +908,6 @@ THIS_UPDATE_CREATOR_NUM = 1
 THIS_UPDATE_VIDEO_NUM = 0
 ALL_TRINO_TIME_BILIBILI = 10.0
 
-
 def get_authors_bilibili(authors):
     need_author_list = []
     not_need_author_list = []
@@ -927,10 +927,11 @@ def task_keyword_list_bilibili_incremental_update():
     global THIS_UPDATE_CREATORS
     global THIS_UPDATE_CREATOR_NUM
     global THIS_UPDATE_VIDEO_NUM
+    this_day_creators = get_this_day_update_creators_by_media("bilibili")
     previous_creators = get_previous_day_update_creators_by_media("bilibili")
     need_update_creators = []
     for mid in previous_creators:
-        if mid not in THIS_UPDATE_CREATORS:
+        if mid not in this_day_creators:
             need_update_creators.append(mid)
 
     logger.info(f"需要增量更新的作者数量为:{len(need_update_creators)}")
@@ -993,7 +994,6 @@ def task_keyword_list_bilibili_full_update():
                 update_tags_by_id_and_media(tags,mid,"bilibili")
  
                 
-
             for author in need_author_list:
                 mid = author["mid"]
                 logger.info(f"正在查询第{index}个作者...... {index}/{len(need_author_list)}")
@@ -1001,10 +1001,11 @@ def task_keyword_list_bilibili_full_update():
                 if not is_valid_up(mid):
                     continue
 
-                THIS_UPDATE_CREATORS.append(mid)
-                THIS_UPDATE_CREATOR_NUM  += 1
                 logger.info(f"Starting to get up detail,mid:{mid}")
                 up_detail = get_up_detail_by_mid(mid)
+                if up_detail == {}:
+                    logger.info(f"用户信息查询失败，mid:{mid}")
+                    continue
                 logger.info("用户信息查询完毕，上传数据库......")
                 up_detail["tags"] = str([keyword])
                 start = time.time()
@@ -1015,6 +1016,9 @@ def task_keyword_list_bilibili_full_update():
                 logger.info("视频列表查询完毕，上传数据库......")
                 start = time.time()
                 insert_bilibili_video_details(video_details, up_detail)
+                
+                THIS_UPDATE_CREATORS.append(mid)
+                THIS_UPDATE_CREATOR_NUM  += 1
                 THIS_UPDATE_VIDEO_NUM  += len(video_details)
                 ALL_TRINO_TIME_BILIBILI += time.time() - start
             logger.info(f"Keyword : {keyword} Done.")
@@ -1022,7 +1026,6 @@ def task_keyword_list_bilibili_full_update():
         start = end + 1
         end = end + 100
         keyword_list = feishu_api.get_key_list_by_range(access_token, app_token, sheet_keyword_list_bilibili, start, end)
-
 
 def is_more_than_180_days(time_str, time_format="%Y-%m-%d %H:%M:%S"):
     """
@@ -1064,14 +1067,12 @@ def is_valid_up(mid):
 
 STOP_THREAD = False
 
-
 def thread_update():
     oss_manager_update_thread = threading.Thread(target=update_oss_manager, daemon=True)
     oss_manager_update_thread.start()
 
     feishu_token_update_thread = threading.Thread(target=update_feishu_token, daemon=True)
     feishu_token_update_thread.start()
-
 
 
 sheet_keyword_list_bilibili = config.get("bilibili_sheet_keyword_list")
@@ -1098,8 +1099,6 @@ def update_feishu_token():
             logger.error(f"更新Feishu token时出错: {e}")
 
 
-
-
 oss_manager = OSSManager(get_token())
 oss_lock = threading.Lock()
 OSS_MANAGER_UPDATE_INTERVAL = 5*60
@@ -1120,8 +1119,10 @@ def update_oss_manager():
     logger.info("OSS manager update thread stopped")
 
 def task_bilibili(now):
+    global THIS_UPDATE_CREATORS
     global STOP_THREAD
     try:
+        STOP_THREAD = False
         thread_update()
 
         task_keyword_list_bilibili_full_update()
@@ -1133,6 +1134,7 @@ def task_bilibili(now):
         print(message)
         feishu_api.sendToFeishu(message)
     finally:
+        logger.info("停止后台更新线程")
         STOP_THREAD = True
 
 
@@ -1141,3 +1143,4 @@ def task_bilibili(now):
 
 if __name__ == "__main__":
     task_bilibili(time.perf_counter())
+    # get_up_detail_by_mid("477785337")
