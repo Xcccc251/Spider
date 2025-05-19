@@ -905,6 +905,7 @@ THIS_UPDATE_CREATORS = []
 THIS_UPDATE_KEYWORD_NUM = 0
 THIS_UPDATE_KEYWORDS = []
 THIS_UPDATE_CREATOR_NUM = 1
+THIS_UPDATE_CREATOR_NUM_INCR = 0
 THIS_UPDATE_VIDEO_NUM = 0
 ALL_TRINO_TIME_BILIBILI = 10.0
 
@@ -926,6 +927,7 @@ def task_keyword_list_bilibili_incremental_update():
     global ALL_TRINO_TIME_BILIBILI
     global THIS_UPDATE_CREATORS
     global THIS_UPDATE_CREATOR_NUM
+    global THIS_UPDATE_CREATOR_NUM_INCR
     global THIS_UPDATE_VIDEO_NUM
     this_day_creators = get_this_day_update_creators_by_media("bilibili")
     previous_creators = get_previous_day_update_creators_by_media("bilibili")
@@ -936,7 +938,9 @@ def task_keyword_list_bilibili_incremental_update():
 
     logger.info(f"需要增量更新的作者数量为:{len(need_update_creators)}")
 
-    THIS_UPDATE_CREATOR_NUM  = len(need_update_creators)
+    THIS_UPDATE_CREATOR_NUM  += len(need_update_creators)
+    THIS_UPDATE_CREATOR_NUM_INCR = len(need_update_creators)
+    
     for mid in need_update_creators:
         logger.info(f"正在增量更新作者mid:{mid}")
         up_detail = get_up_detail_by_mid(mid)
@@ -1130,7 +1134,7 @@ def task_bilibili(now):
 
         insert_success_log_by_media("bilibili")
 
-        message = f"✅ BiliBili脚本执行完成\n开始时间：{THIS_UPDATE_TIME}\n当前时间：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n本次执行更新了{THIS_UPDATE_KEYWORD_NUM}个关键词:{THIS_UPDATE_KEYWORDS}\n本次执行更新了{THIS_UPDATE_CREATOR_NUM}个作者，{THIS_UPDATE_VIDEO_NUM}个作品\n耗时：{time.perf_counter() - now}秒,上传数据库总用时：{ALL_TRINO_TIME_BILIBILI}秒"
+        message = f"✅ BiliBili脚本执行完成\n开始时间：{THIS_UPDATE_TIME}\n当前时间：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n本次执行更新了{THIS_UPDATE_KEYWORD_NUM}个关键词:{THIS_UPDATE_KEYWORDS}\n更新了{THIS_UPDATE_CREATOR_NUM}个作者，{THIS_UPDATE_VIDEO_NUM}个作品\n增量更新了{THIS_UPDATE_CREATOR_NUM_INCR}个作者\n耗时：{time.perf_counter() - now}秒,上传数据库总用时：{ALL_TRINO_TIME_BILIBILI}秒"
         print(message)
         feishu_api.sendToFeishu(message)
     finally:
