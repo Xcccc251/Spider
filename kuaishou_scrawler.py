@@ -171,7 +171,7 @@ def get_user_info_by_kuaishou_id(kuaishou_id):
                 'kpn': 'KUAISHOU_VISION',
             }
             with DID_LOCK:
-                cookies['did'] = DID
+                cookies['did'] = "web_2c899358e0ef99b8ce4dad6ab4449f23"
 
             response = requests.post(url, json=json, proxies=proxies, cookies=cookies, headers=headers, timeout=4)
             logger.info(f"Response status code: {response.status_code}")
@@ -462,4 +462,5 @@ def kuaishou_task():
 
 
 if __name__ == "__main__":
-    get_random_proxy()
+    get_user_info_by_kuaishou_id("3x6s6niqx5xs3k4")
+
