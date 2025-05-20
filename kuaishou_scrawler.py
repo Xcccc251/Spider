@@ -1,3 +1,5 @@
+from concurrent.futures import ThreadPoolExecutor
+from datetime import datetime, timedelta
 import random
 import threading
 import time
@@ -10,43 +12,30 @@ from requests.exceptions import ProxyError, Timeout, SSLError
 
 import feishu_api
 from feishu_api import get_keyword_list_by_range_kuaishou
-from start import get_random_proxy, logger, config, get_random_proxy_ks
+from kuaishou_did import add_did_to_cd, get_dids, get_new_did, get_random_did
+from start import THIS_UPDATE_TIME, get_random_proxy, logger, config, get_random_proxy_ks
+from trino_client import get_creators_by_dt_kuaishou, get_tags_by_id_and_media, insert_kuaishou_user_detail, insert_kuaishou_video_details, insert_success_log_by_media, update_tags_by_id_and_media
 
 
-def get_cookies():
-    logger.info("Update Cookies ...")
-    global COOKIES
-    options = ChromiumOptions()
-    options.headless()
-    options.set_user_agent("Mozilla/5.0 (Linux; Android 13; SM-G981B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/116.0.0.0 Mobile Safari/537.36")
-    options.set_argument('--disable-blink-features=AutomationControlled')
+def get_top100_authors_by_keyword(keyword):
+    posts_list = get_top100_posts_by_keyword(keyword)
+    authors_dict = {}
+    for post in posts_list:
+        kuaishou_id = post.get("kuaishou_user_id")
+        authors_dict[kuaishou_id] = {
+            'kuaishou_id' : kuaishou_id,
+            "kuaishou_user_name" : post.get("kuaishou_user_name")
+        }
+    print(authors_dict.values())
+    return list(authors_dict.values())
 
-    dp = ChromiumPage(addr_or_opts=options)
-    dp.clear_cache()
-    # dp.get("https://www.kuaishou.com/")
-
-    # dp.get("https://livev.m.chenzhongtech.com/fw/live/KPL704668133?fid=0&cc=share_wxms&followRefer=151&shareMethod=CARD&kpn=GAME_ZONE&subBiz=LIVE_STEARM_OUTSIDE&shareId=17006290026928&shareToken=X-5EcwumOXxng1uv&shareMode=APP&originShareId=17006290026928&shareObjectId=web_pc&shareUrlOpened=0&timestamp=1655866833281")
-    dp.get("https://www.kuaishou.com/")
-    time.sleep(3)
-    # dp.get("https://www.kuaishou.com/")
-    # dp.get("https://livev.m.chenzhongtech.com/fw/live/KPL704668133?fid=0&cc=share_wxms&followRefer=151&shareMethod=CARD&kpn=GAME_ZONE&subBiz=LIVE_STEARM_OUTSIDE&shareId=17006290026928&shareToken=X-5EcwumOXxng1uv&shareMode=APP&originShareId=17006290026928&shareObjectId=web_pc&shareUrlOpened=0&timestamp=1655866833281")
-
-    runCookies = ""
-    for data in dp.cookies():
-        if data['name'] == 'did':
-            print(f"did:{data['value']}")
-        runCookies += data['name'] + "=" + data['value'] + "; "
-
-    return runCookies
-
-
-def get_posts_by_keyword(keyword):
+def get_top100_posts_by_keyword(keyword):
     post_list = []
     cursor = 0
-    while len(post_list) < 50:
+    while len(post_list) < 20:
         retries = 0
         while retries < 3:
-            proxy = get_random_proxy()
+            proxy = get_random_proxy_ks()
             logger.info(f"Using proxy: {proxy}")
             try:
                 proxy_url = f"http://{proxy['ip']}:{proxy['port']}"
@@ -70,8 +59,8 @@ def get_posts_by_keyword(keyword):
                     'clientid': '3',
                     'kpn': 'KUAISHOU_VISION',
                 }
-                with DID_LOCK:
-                    cookies['did'] = DID
+                cookies["did"] = get_random_did()
+                 
 
                 response = requests.post(url, json=json, proxies=proxies, cookies=cookies, headers=headers, timeout=4)
                 logger.info(f"Response status code: {response.status_code}")
@@ -83,22 +72,47 @@ def get_posts_by_keyword(keyword):
                     }
                     post_list.append(cur_post)
                 print(len(post_list))
+                add_did_to_cd(cookies["did"])
                 break
             except  (ProxyError, ConnectionError, Timeout, SSLError) as e:
                 logger.warning(f"Proxy connection failed ({type(e).__name__})")
                 retries += 1
-                time.sleep(1)  # 失败后等待1秒再重试
+            except Exception as e:
+                logger.error(f"Unexpected error: {str(e)}", exc_info=True)
+                print(response.json())
+                retries += 1
+                add_did_to_cd(cookies['did'])
         cursor += 1
 
     return post_list
 
+def ms_timestamp_to_datetime(timestamp_ms: int) -> str:
+    """
+    将毫秒级时间戳转换为本地日期时间对象
+    
+    参数:
+        timestamp_ms: 毫秒级时间戳（如 1633516800000）
+        
+    返回:
+        datetime 对象（如 2021-10-06 00:00:00）
+    """
+    return str(datetime.fromtimestamp(timestamp_ms / 1000.0).strftime("%Y-%m-%d %H:%M:%S"))
+
+
 
 def get_posts_by_kuaishou_id(kuaishou_id):
+    did = get_new_did()
+    is_valid_did(did)
     post_list = []
-    while len(post_list) < 500:
+    p = 1
+    pcursor = ""
+    bad_times = 0
+    while len(post_list) < 500 and p < 50:
+        p += 1
+        print(f"time:{p}")
         retries = 0
         while retries < 3:
-            proxy = get_random_proxy()
+            proxy = get_random_proxy_ks()
             logger.info(f"Using proxy: {proxy}")
             try:
                 proxy_url = f"http://{proxy['ip']}:{proxy['port']}"
@@ -110,39 +124,292 @@ def get_posts_by_kuaishou_id(kuaishou_id):
                     "variables": {
                         "userId": kuaishou_id,
                         "page": "profile",
-                        "pcursor": "1.745999306596E12",
+                        "pcursor": pcursor,
                     }
                 }
                 headers = {
-                    "User-Agent": "Mozilla/5.0 (Linux; Android 13; SM-G981B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/116.0.0.0 Mobile Safari/537.36",
+                    "User-Agent": "Mozilla/5.0 (Linux; Android 6.0; Nexus 5 Build/MRA58N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Mobile Safari/537.36 Edg/134.0.0.0",
                     "Origin": "https://www.kuaishou.com",
-                    "Referer": "https://www.kuaishou.com/profile/3xg4aiatqqyqyxa",
+                    "Referer": f"https://www.kuaishou.com/profile/{kuaishou_id}",
                 }
 
                 cookies = {
                     'kpf': 'PC_WEB',
                     'clientid': '3',
                     'kpn': 'KUAISHOU_VISION',
+                    'kwpsecproductname': 'PCLive',
+                    'kwfv1': 'PnGU+9+Y8008S+nH0U+0mjPf8fP08f+98f+nLlwnrIP9P9G98YPf8jPBQSweS0+nr9G0mD8B+fP/L98/qlPe4f8ecM8ecA+/pYPn+0G9Hl+9P7P/8jw/zDwBcEwnGMwePA8/SS8/8jw/ql+fLEPeGhw/r9+ApDP0SfPnHhGnbYPnG=',
+                    '_bl_uid': '8tm4OaUgu08wn5gaFkXtq3hlqbdn',
+                    'ktrace-context': '1|MS43NjQ1ODM2OTgyODY2OTgyLjIyMTcyNDgzLjE3NDc3MjM0ODY3ODkuMTQ3MjI4OQ==|MS43NjQ1ODM2OTgyODY2OTgyLjUzNzczMTM2LjE3NDc3MjM0ODY3ODkuMTQ3MjI5MA==|0|graphql-server|webservice|false|NA'
                 }
-                with DID_LOCK:
-                    cookies['did'] = DID
+                
+                cookies['did'] = did
+                print(f"did:{cookies['did']}")
                 response = requests.post(url, json=json, proxies=proxies, cookies=cookies, headers=headers, timeout=4)
-                print(response.json())
+                # print(response.json())
                 logger.info(f"Response status code: {response.status_code}")
+                if len(response.json()["data"]["visionProfilePhotoList"]["feeds"]) == 0:
+                    bad_times += 1 
+                    if bad_times >= 5:
+                        did = get_new_did()
+                        is_valid_did(did)
+                        bad_times  = 0
+                    retries += 1
+                    time.sleep(2)
+                    # add_did_to_cd(cookies['did'])
+                    continue
                 for post in response.json()["data"]["visionProfilePhotoList"]["feeds"]:
+                    tags = []
+                    if post["tags"] is not None:
+                        for tag in post["tags"]:
+                            tags.append(tag["name"])
+                    
+
                     cur_post = {
                         "kuaishou_user_id": post["author"]["id"],
                         "kuaishou_user_name": post["author"]["name"],
                         "title": post["photo"]["caption"],
+                        "tags": str(tags),
+                        "video_id": post["photo"]["id"],
+                        "like_count": post["photo"]["realLikeCount"],
+                        "play_count": post["photo"]["viewCount"],
+                        "duration": post["photo"]["duration"]//1000,
+                        "create_time": ms_timestamp_to_datetime(post["photo"]["timestamp"]),
+                        # "comment_count": get_comment_count_by_video_id(post["photo"]["id"]),
+                        "share" : 0,
+                        "collect" : 0,
+                        "video_link": get_kuaishou_video_link(post["photo"]["id"])
                     }
                     post_list.append(cur_post)
-                print(len(post_list))
+                pcursor = response.json()["data"]["visionProfilePhotoList"]["pcursor"]
+                print(f"当前作品数量:{len(post_list)}")
+                if pcursor == "no_more":
+                    logger.info("没有更多作品了")
+                    return post_list
+                # add_did_to_cd(cookies['did'])
+                time.sleep(2)
+                bad_times = 0
                 break
             except  (ProxyError, ConnectionError, Timeout, SSLError) as e:
                 logger.warning(f"Proxy connection failed ({type(e).__name__})")
                 retries += 1
-                time.sleep(1)  # 失败后等待1秒再重试
+            except Exception as e:
+                logger.error(f"Unexpected error: {str(e)}", exc_info=True)
+                bad_times += 1 
+                if bad_times >= 5:
+                    did = get_new_did()
+                    is_valid_did(did)
+                    bad_times = 0
+                print(response.json())
+                # add_did_to_cd(cookies['did'])
+                retries += 1
+                time.sleep(1)
+        
+    return post_list
 
+
+def get_posts_by_kuaishou_id_v2():
+    retries = 0
+    while retries < 3:
+        proxy = get_random_proxy_ks()
+        logger.info(f"Using proxy: {proxy}")
+        try:
+            proxy_url = f"http://{proxy['ip']}:{proxy['port']}"
+            proxies = {'http': proxy_url, 'https': proxy_url}
+            url = "https://www.kuaishou.com/graphql"
+            json = {
+                "operationName": "visionProfilePhotoList",
+                "query": """
+                fragment photoContent on PhotoEntity {
+  __typename
+  id
+  duration
+  caption
+  originCaption
+  likeCount
+  viewCount
+  commentCount
+  realLikeCount
+  coverUrl
+  photoUrl
+  photoH265Url
+  manifest
+  manifestH265
+  videoResource
+  coverUrls {
+    url
+    __typename
+  }
+  timestamp
+  expTag
+  animatedCoverUrl
+  distance
+  videoRatio
+  liked
+  stereoType
+  profileUserTopPhoto
+  musicBlocked
+  riskTagContent
+  riskTagUrl
+}
+
+fragment recoPhotoFragment on recoPhotoEntity {
+  __typename
+  id
+  duration
+  caption
+  originCaption
+  likeCount
+  viewCount
+  commentCount
+  realLikeCount
+  coverUrl
+  photoUrl
+  photoH265Url
+  manifest
+  manifestH265
+  videoResource
+  coverUrls {
+    url
+    __typename
+  }
+  timestamp
+  expTag
+  animatedCoverUrl
+  distance
+  videoRatio
+  liked
+  stereoType
+  profileUserTopPhoto
+  musicBlocked
+  riskTagContent
+  riskTagUrl
+}
+
+fragment feedContentWithLiveInfo on Feed {
+  type
+  author {
+    id
+    name
+    headerUrl
+    following
+    livingInfo
+    headerUrls {
+      url
+      __typename
+    }
+    __typename
+  }
+  photo {
+    ...photoContent
+    ...recoPhotoFragment
+    __typename
+  }
+  canAddComment
+  llsid
+  status
+  currentPcursor
+  tags {
+    type
+    name
+    __typename
+  }
+  __typename
+}
+
+query visionProfilePhotoList($pcursor: String, $userId: String, $page: String, $webPageArea: String) {
+  visionProfilePhotoList(pcursor: $pcursor, userId: $userId, page: $page, webPageArea: $webPageArea) {
+    result
+    llsid
+    webPageArea
+    feeds {
+      ...feedContentWithLiveInfo
+      __typename
+    }
+    hostName
+    pcursor
+    __typename
+  }
+}
+                """,
+                "variables": {
+                    "userId": "3x6jhnh2wnr3n32",
+                    "page": "profile",
+                    "pcursor": "0"
+                }
+            }
+            headers = {
+                "User-Agent": "Mozilla/5.0 (Linux; Android 13; SM-G981B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/116.0.0.0 Mobile Safari/537.36",
+                "Origin": "https://www.kuaishou.com",
+                "Referer": f"https://www.kuaishou.com/profile/3x6jhnh2wnr3n32",
+            }
+
+            cookies = {
+                'kpf': 'PC_WEB',
+                'clientid': '3',
+                'kpn': 'KUAISHOU_VISION',
+            }
+                
+            cookies['did'] = "web_745c93a209a345f4c085e4db4ecdb52b"
+            response = requests.post(url, json=json, proxies=proxies, cookies=cookies, headers=headers, timeout=4)
+            print(response.json()["data"]["visionProfilePhotoList"]["feeds"][0]["photo"])
+            logger.info(f"Response status code: {response.status_code}")
+            break
+        except  (ProxyError, ConnectionError, Timeout, SSLError) as e:
+            logger.warning(f"Proxy connection failed ({type(e).__name__})")
+            retries += 1
+        except Exception as e:
+            logger.error(f"Unexpected error: {str(e)}", exc_info=True)
+            print(response.json())
+            retries += 1
+            time.sleep(1)    
+
+
+
+def get_kuaishou_video_link(video_id):
+    return f"https://www.kuaishou.com/short-video/{video_id}"
+
+def get_comment_count_by_video_id(video_id):
+    retries = 0
+    while retries < 3:
+        proxy = get_random_proxy_ks()
+        logger.info(f"Using proxy: {proxy}")
+        try:
+            proxy_url = f"http://{proxy['ip']}:{proxy['port']}"
+            proxies = {'http': proxy_url, 'https': proxy_url}
+            url = "https://www.kuaishou.com/graphql"
+            json = {
+                "operationName": "commentListQuery",
+                "query": "query commentListQuery($photoId: String, $pcursor: String) {\n  visionCommentList(photoId: $photoId, pcursor: $pcursor) {\n    commentCount\n    pcursor\n    rootComments {\n      commentId\n      authorId\n      authorName\n      content\n      headurl\n      timestamp\n      likedCount\n      realLikedCount\n      liked\n      status\n      authorLiked\n      subCommentCount\n      subCommentsPcursor\n      subComments {\n        commentId\n        authorId\n        authorName\n        content\n        headurl\n        timestamp\n        likedCount\n        realLikedCount\n        liked\n        status\n        authorLiked\n        replyToUserName\n        replyTo\n        __typename\n      }\n      __typename\n    }\n    __typename\n  }\n}\n",
+                "variables": {
+                    "pcursor": "",
+                    "photoId": video_id,
+                }
+            }
+            headers = {
+                "User-Agent": "Mozilla/5.0 (Linux; Android 13; SM-G981B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/116.0.0.0 Mobile Safari/537.36",
+            }
+
+            cookies = {
+                'kpf': 'PC_WEB',
+                'clientid': '3',
+                'kpn': 'KUAISHOU_VISION',
+            }
+            cookies["did"] = get_random_did()
+
+            response = requests.post(url, json=json, proxies=proxies, cookies=cookies, headers=headers, timeout=4)
+            logger.info(f"Response status code: {response.status_code}")
+            print(response.json())
+            return response.json()["data"]["visionCommentList"]["commentCount"]
+        except  (ProxyError, ConnectionError, Timeout, SSLError) as e:
+            logger.warning(f"Proxy connection failed ({type(e).__name__})")
+            retries += 1
+            time.sleep(1)  # 失败后等待1秒再重试
+        except Exception as e:
+            logger.error(f"Unexpected error: {str(e)}", exc_info=True)
+            retries += 1
+            time.sleep(3)
+    return 0
 
 
 def get_user_info_by_kuaishou_id(kuaishou_id):
@@ -170,13 +437,26 @@ def get_user_info_by_kuaishou_id(kuaishou_id):
                 'clientid': '3',
                 'kpn': 'KUAISHOU_VISION',
             }
-            with DID_LOCK:
-                cookies['did'] = "web_2c899358e0ef99b8ce4dad6ab4449f23"
+            cookies["did"] = get_random_did()
 
             response = requests.post(url, json=json, proxies=proxies, cookies=cookies, headers=headers, timeout=4)
             logger.info(f"Response status code: {response.status_code}")
             print(response.json())
-            break
+            user_id = response.json()["data"]["visionProfile"]["userProfile"]["profile"]["user_id"]
+            user_info = {
+                "user_id": user_id,
+                "user_name": response.json()["data"]["visionProfile"]["userProfile"]["profile"]["user_name"],
+                "fans":  response.json()["data"]["visionProfile"]["userProfile"]["ownerCount"]["fan"],
+                "video_count": response.json()["data"]["visionProfile"]["userProfile"]["ownerCount"]["photo_public"],
+                "gender": response.json()["data"]["visionProfile"]["userProfile"]["profile"]["gender"],
+                "avatar_url": response.json()["data"]["visionProfile"]["userProfile"]["profile"]["headurl"],
+                "home_url": f"https://www.kuaishou.com/profile/{user_id}",
+                "signature": response.json()["data"]["visionProfile"]["userProfile"]["profile"]["user_text"],
+
+            }
+            add_did_to_cd(cookies['did'])
+            print(user_info)
+            return user_info
         except  (ProxyError, ConnectionError, Timeout, SSLError) as e:
             logger.warning(f"Proxy connection failed ({type(e).__name__})")
             retries += 1
@@ -184,10 +464,12 @@ def get_user_info_by_kuaishou_id(kuaishou_id):
         except Exception as e:
             logger.error(f"Unexpected error: {str(e)}", exc_info=True)
             retries += 1
-            time.sleep(3)
+            add_did_to_cd(cookies['did'])
+            time.sleep(1)
+    return {}
 
 
-sheet_keyword_list_kuaishou = "3c5lV4"
+sheet_keyword_list_kuaishou = config.get("kuaishou_sheet_keyword_list")
 node_token = config.get("node_token")
 app_id = config.get("app_id")
 app_serect = config.get("app_serect")
@@ -211,69 +493,23 @@ def update_feishu_token():
         except Exception as e:
             logger.error(f"更新Feishu token时出错: {e}")
 
-DID = ""
-DID_LOCK = threading.Lock()
 
-def get_new_did():
-    co = ChromiumOptions()
-    co.headless()
-    co.set_argument('--disable-gpu')
-    co.set_argument("--disable-blink-features=AutomationControlled")
-    co.set_user_agent(
-        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/127.0.0.0 Safari/537.36')
-    co.set_argument('--charset=UTF-8')  # 设置编码为 UTF-8
-    co.incognito(True)
-    page = ChromiumPage(addr_or_opts=co)
-    page.clear_cache()
-
-    page.get('https://www.kuaishou.com/?isHome=1')
-    time.sleep(5)
-
-    cookies = page.cookies()
-
-    page.close()
-    page.quit()
-
-    for data in cookies:
-        if data['name'] == 'did':
-            print(f"did:{data['value']}")
-            did = data['value']
-            if is_valid_did(did):
-                return did
-            return ""
-
-    print("did not found")
-    return ""
-
-UPDATE_DID_TIME = 90
-
+UPDATE_DID_TIME = 180
 def update_did():
-    global DID
     logger.info("Kuaishou爬虫did更新线程启动")
     while not STOP_THREAD:
         time.sleep(UPDATE_DID_TIME)
-        with DID_LOCK:
-            logger.info("正在更新did......")
-            DID = get_new_did()
-            while DID == "":
-                time.sleep(10)
-                DID = get_new_did()
-            logger.info("did更新成功")
+        get_dids()
     logger.info("DID update thread stopped")
 
-
 def thread_update():
-    global DID
-    with DID_LOCK:
-        logger.info("正在更新did......")
-        DID = get_new_did()
-        while DID == "":
-            time.sleep(10)
-            DID = get_new_did()
-        logger.info("did更新成功")
+    get_dids()
 
     update_did_thread = threading.Thread(target=update_did,daemon=True)
     update_did_thread.start()
+
+    # thread_insert_to_trino_thread = threading.Thread(target=thread_insert_to_trino, daemon=True)
+    # thread_insert_to_trino_thread.start()
 
 
 
@@ -310,7 +546,12 @@ def is_valid_did(did):
             response = requests.post(url, json=json, proxies=proxies, cookies=cookies, headers=headers, timeout=4)
             logger.info(f"Response status code: {response.status_code}")
             if response.json()["data"]["visionSearchPhoto"]:
+                if len(response.json()["data"]["visionSearchPhoto"]["feeds"]) == 0:
+                    logger.info(f"did:{did} 无效")
+                    retries += 1
+                    continue
                 logger.info(f"did:{did} 有效")
+                time.sleep(2)
                 return True
 
         except  (ProxyError, ConnectionError, Timeout, SSLError) as e:
@@ -452,15 +693,287 @@ def slide_did(verifyParam):
             time.sleep(1)
 
 
-def kuaishou_task():
+
+THIS_UPDATE_CREATORS_KS = []
+THIS_UPDATE_KEYWORD_NUM_KS = 0
+THIS_UPDATE_CREATOR_NUM_KS = 0
+THIS_UPDATE_VIDEO_NUM_KS = 0
+THIS_UPDATE_KEYWORDS = []
+DETAIL_DATA = []
+DATA_LOCK = threading.Lock()
+INSERT_LOCK = threading.Lock()
+def thread_insert_to_trino():
+    logger.info("后台上传数据库线程启动")
+    while not STOP_THREAD:
+        with DATA_LOCK:
+            detail = DETAIL_DATA.copy()
+            DETAIL_DATA.clear()
+        with INSERT_LOCK:
+            for item in detail:
+                try:
+                    logger.info(f"第{item['index']}个作者 正在上传数据库......")
+                    user_detail = item["user_detail"]
+                    video_details = item["video_details"]
+                    register_time = ms_timestamp_to_datetime(video_details[-1]["photo"]["timestamp"])
+                    user_detail["register_time"] = register_time
+
+                    if user_detail == {}:
+                        continue
+                    logger.info(f"第{item['index']}个作者 正在上传用户详细......")
+                    insert_kuaishou_user_detail(user_detail)
+
+                    if video_details == []:
+                        continue
+                    logger.info(f"第{item['index']}个作者 正在上传视频详细......")
+                    insert_kuaishou_video_details(video_details, user_detail)
+                    logger.info(f"第{item['index']}个作者 上传完成")
+                except  Exception as e:
+                    logger.error(f"Unexpected error: {str(e)}", exc_info=True)
+                    continue
+    logger.info("上传数据库线程关闭")
+
+
+
+
+
+def get_authors_kuaishou(authors):
+    need_author_list = []
+    not_need_author_list = []
+    creator_id_list = get_creators_by_dt_kuaishou()
+    for author in authors:
+        if str(author["kuaishou_id"]) in creator_id_list:
+            not_need_author_list.append(author)
+            continue
+        need_author_list.append(author)
+    return need_author_list,not_need_author_list
+
+def task_keyword_list_kuaishou_full_update():
+    global THIS_UPDATE_KEYWORD_NUM_KS
+    global THIS_UPDATE_CREATOR_NUM_KS
+    global THIS_UPDATE_VIDEO_NUM_KS
+    global THIS_UPDATE_CREATORS_KS
+    global THIS_UPDATE_KEYWORDS 
+    start = 2
+    end = 100
+    keyword_list = feishu_api.get_keyword_list_by_range_kuaishou(access_token, app_token, sheet_keyword_list_kuaishou, start, end)
+    if len(keyword_list) == 0:
+        logger.info("没有需要查询的关键词")
+        return
+    while len(keyword_list) > 0:
+        print(keyword_list)
+        for row in keyword_list:
+            keyword = row["keyword"]
+            THIS_UPDATE_KEYWORD_NUM_KS += 1
+            THIS_UPDATE_KEYWORDS.append(keyword)
+            logger.info(f"正在查询: {keyword}")
+            author_list = get_top100_authors_by_keyword(keyword)
+            logger.info(f"查询到 {len(author_list)} 个作者")
+            need_author_list,not_need_author_list = get_authors_kuaishou(author_list)
+            logger.info(f"需要查询 {len(need_author_list)} 个作者")
+            print(f"Need:{need_author_list}")
+            print(f"Not Need:{not_need_author_list}")
+            # index = 1
+            # for author in not_need_author_list:
+            #     kuaishou_id = author["kuaishou_id"]
+            #     logger.info(f"正在更新作者标签{index}/{len(not_need_author_list)}，kuaishou_id:{kuaishou_id}")
+            #     index += 1
+            #     tags = get_tags_by_id_and_media(sec_uid, "kuaishou")
+            #     if keyword in tags:
+            #         continue
+            #     tags.append(keyword)
+            #     update_tags_by_id_and_media(tags,sec_uid,"kuaishou")
+            index = 1
+            for author in need_author_list:
+                author['index'] = index
+                index = index + 1
+
+            for author in need_author_list:
+                kuaishou_id = author["kuaishou_id"]
+                logger.info(f"正在查询{author['index']}/{need_author_list}......")
+                THIS_UPDATE_CREATOR_NUM_KS += 1
+                THIS_UPDATE_CREATORS_KS.append(kuaishou_id)
+
+                logger.info(f"Starting to get user detail,kuaishou_id:{kuaishou_id}")
+                user_detail = get_user_info_by_kuaishou_id(kuaishou_id)
+                user_detail["tags"] = str([keyword])
+                if user_detail == {}:
+                    logger.info(f"用户信息查询失败，kuaishou_id:{kuaishou_id}")
+                    return {},[]
+                logger.info(f"用户信息查询完毕，kuaishou_id:{kuaishou_id}")
+
+                video_details = get_posts_by_kuaishou_id(kuaishou_id)
+                if video_details == []:
+                    logger.info(f"没有视频，kuaishou_id:{kuaishou_id}")
+                    return {},[]
+                logger.info(f"视频列表查询完毕，kuaishou_id:{kuaishou_id}")
+                THIS_UPDATE_VIDEO_NUM_KS += len(video_details)
+                logger.info(f"第{author['index']}个作者 正在上传数据库......")
+                register_time = video_details[-1]["create_time"]
+                user_detail["register_time"] = register_time
+
+                if user_detail == {}:
+                    continue
+                logger.info(f"第{author['index']}个作者 正在上传用户详细......")
+                insert_kuaishou_user_detail(user_detail)
+
+                if video_details == []:
+                    continue
+                logger.info(f"第{author['index']}个作者 正在上传视频详细......")
+                insert_kuaishou_video_details(video_details, user_detail)
+                logger.info(f"第{author['index']}个作者 上传完成")
+
+
+
+            logger.info(f"Keyword : {keyword} Done.")
+            feishu_api.update_time_by_rowId(access_token, app_token, sheet_keyword_list_kuaishou, row["row_id"], THIS_UPDATE_TIME)
+        start = end + 1
+        end = end + 100
+        keyword_list = feishu_api.get_key_list_by_range(access_token, app_token, sheet_keyword_list_kuaishou, start, end)
+
+
+def task_author(author : dict,sum,keyword):
+    global THIS_UPDATE_KEYWORD_NUM_KS
+    global THIS_UPDATE_CREATOR_NUM_KS
+    global THIS_UPDATE_VIDEO_NUM_KS
+    global THIS_UPDATE_CREATORS_KS
+    global DETAIL_DATA
+    kuaishou_id = author["kuaishou_id"]
+    logger.info(f"正在查询第{author['index']}个作者...... {author['index']}/{sum}")
+
+    # if not is_valid_user(kuaishou_id):
+    #     return {},[]
+    THIS_UPDATE_CREATOR_NUM_KS += 1
+    THIS_UPDATE_CREATORS_KS.append(kuaishou_id)
+
+    logger.info(f"Starting to get user detail,kuaishou_id:{kuaishou_id}")
+    user_detail = get_user_info_by_kuaishou_id(kuaishou_id)
+    user_detail["tags"] = str([keyword])
+    if user_detail == {}:
+        logger.info(f"用户信息查询失败，kuaishou_id:{kuaishou_id}")
+        return {},[]
+    logger.info(f"用户信息查询完毕，kuaishou_id:{kuaishou_id}")
+
+    video_details = get_posts_by_kuaishou_id(kuaishou_id)
+    if video_details == []:
+        logger.info(f"没有视频，kuaishou_id:{kuaishou_id}")
+        return {},[]
+    logger.info(f"视频列表查询完毕，kuaishou_id:{kuaishou_id}")
+    THIS_UPDATE_VIDEO_NUM_KS += len(video_details)
+
+    with DATA_LOCK:
+        logger.info(f"{kuaishou_id}等待上传......")
+        data_detail = {
+            "index" : author['index'],
+            "user_detail": user_detail,
+            "video_details": video_details
+        }
+        DETAIL_DATA.append(data_detail)
+        print(f"data:{len(DETAIL_DATA)}")
+
+
+def get_first_post_by_kuaishou_id(kuaishou_id):
+    did = get_new_did()
+    is_valid_did(did)
+    retries = 0 
+    while retries < 3:
+        proxy = get_random_proxy_ks()
+        logger.info(f"Using proxy: {proxy}")
+        try:
+            proxy_url = f"http://{proxy['ip']}:{proxy['port']}"
+            proxies = {'http': proxy_url, 'https': proxy_url}
+            url = "https://www.kuaishou.com/graphql"
+            json = {
+                "operationName": "visionProfilePhotoList",
+                  "query": "fragment photoContent on PhotoEntity {\n  __typename\n  id\n  duration\n  caption\n  originCaption\n  likeCount\n  viewCount\n  commentCount\n  realLikeCount\n  coverUrl\n  photoUrl\n  photoH265Url\n  manifest\n  manifestH265\n  videoResource\n  coverUrls {\n    url\n    __typename\n  }\n  timestamp\n  expTag\n  animatedCoverUrl\n  distance\n  videoRatio\n  liked\n  stereoType\n  profileUserTopPhoto\n  musicBlocked\n  riskTagContent\n  riskTagUrl\n}\n\nfragment recoPhotoFragment on recoPhotoEntity {\n  __typename\n  id\n  duration\n  caption\n  originCaption\n  likeCount\n  viewCount\n  commentCount\n  realLikeCount\n  coverUrl\n  photoUrl\n  photoH265Url\n  manifest\n  manifestH265\n  videoResource\n  coverUrls {\n    url\n    __typename\n  }\n  timestamp\n  expTag\n  animatedCoverUrl\n  distance\n  videoRatio\n  liked\n  stereoType\n  profileUserTopPhoto\n  musicBlocked\n  riskTagContent\n  riskTagUrl\n}\n\nfragment feedContentWithLiveInfo on Feed {\n  type\n  author {\n    id\n    name\n    headerUrl\n    following\n    livingInfo\n    headerUrls {\n      url\n      __typename\n    }\n    __typename\n  }\n  photo {\n    ...photoContent\n    ...recoPhotoFragment\n    __typename\n  }\n  canAddComment\n  llsid\n  status\n  currentPcursor\n  tags {\n    type\n    name\n    __typename\n  }\n  __typename\n}\n\nquery visionProfilePhotoList($pcursor: String, $userId: String, $page: String, $webPageArea: String) {\n  visionProfilePhotoList(pcursor: $pcursor, userId: $userId, page: $page, webPageArea: $webPageArea) {\n    result\n    llsid\n    webPageArea\n    feeds {\n      ...feedContentWithLiveInfo\n      __typename\n    }\n    hostName\n    pcursor\n    __typename\n  }\n}\n",
+                "variables": {
+                    "userId": kuaishou_id,
+                    "page": "profile",
+                    "pcursor": "",
+                }
+            }
+            
+            headers = {
+                   "User-Agent": "Mozilla/5.0 (Linux; Android 6.0; Nexus 5 Build/MRA58N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Mobile Safari/537.36 Edg/134.0.0.0",
+                   "Origin": "https://www.kuaishou.com",
+                   "Referer": f"https://www.kuaishou.com/profile/{kuaishou_id}",
+            }
+
+            cookies = {
+                'kpf': 'PC_WEB',
+                'clientid': '3',
+                 'kpn': 'KUAISHOU_VISION',
+                'kwpsecproductname': 'PCLive',
+                 'kwfv1': 'PnGU+9+Y8008S+nH0U+0mjPf8fP08f+98f+nLlwnrIP9P9G98YPf8jPBQSweS0+nr9G0mD8B+fP/L98/qlPe4f8ecM8ecA+/pYPn+0G9Hl+9P7P/8jw/zDwBcEwnGMwePA8/SS8/8jw/ql+fLEPeGhw/r9+ApDP0SfPnHhGnbYPnG=',
+                 '_bl_uid': '8tm4OaUgu08wn5gaFkXtq3hlqbdn',
+                 'ktrace-context': '1|MS43NjQ1ODM2OTgyODY2OTgyLjIyMTcyNDgzLjE3NDc3MjM0ODY3ODkuMTQ3MjI4OQ==|MS43NjQ1ODM2OTgyODY2OTgyLjUzNzczMTM2LjE3NDc3MjM0ODY3ODkuMTQ3MjI5MA==|0|graphql-server|webservice|false|NA'
+             }    
+            
+            cookies['did'] = did
+            print(f"did:{cookies['did']}")
+            response = requests.post(url, json=json, proxies=proxies, cookies=cookies, headers=headers, timeout=4)
+            logger.info(f"Response status code: {response.status_code}")
+            add_did_to_cd(cookies['did'])
+            if len(response.json()["data"]["visionProfilePhotoList"]["feeds"]) != 0:
+                return response.json()["data"]["visionProfilePhotoList"]["feeds"][0]
+        except  (ProxyError, ConnectionError, Timeout, SSLError) as e:
+            logger.warning(f"Proxy connection failed ({type(e).__name__})")
+            retries += 1
+        except Exception as e:
+            logger.error(f"Unexpected error: {str(e)}", exc_info=True)
+            print(response.json())
+            add_did_to_cd(cookies['did'])
+            retries += 1
+            time.sleep(1)
+    return {}
+
+
+def is_more_than_180_days(time_str, time_format="%Y-%m-%d %H:%M:%S"):
+    """
+    判断给定时间字符串与当前时间的间隔是否大于180天
+    """
+    try:
+        # 将字符串转换为datetime对象
+        given_time = datetime.strptime(time_str, time_format)
+
+        # 获取当前时间
+        current_time = datetime.now()
+
+        # 计算时间差
+        time_difference = current_time - given_time
+
+        # 判断是否大于180天
+        return time_difference > timedelta(days=180)
+    except ValueError as e:
+        print(f"时间字符串格式错误: {e}")
+        return False
+
+def is_valid_user(kuaishou_id):
+    first_post = get_first_post_by_kuaishou_id(kuaishou_id)
+    if first_post == {}:
+        return False
+    first_post_create_time = ms_timestamp_to_datetime(first_post["photo"]["timestamp"])
+    if not is_more_than_180_days(first_post_create_time):
+        return True
+    logger.info(f"User {kuaishou_id} is more than 180 days, skipping...")
+    return False
+    
+
+
+
+
+
+def task_kuaishou(now):
     global STOP_THREAD
-    thread_update()
-    get_user_info_by_kuaishou_id("3x6s6niqx5xs3k4")
-    # print(get_posts_by_keyword("三角洲"))
-
-    STOP_THREAD = True
-
+    try:
+        STOP_THREAD = False
+        thread_update()
+        task_keyword_list_kuaishou_full_update()
+        insert_success_log_by_media("kuaishou")
+        message = f"✅ Kuaishou脚本执行完成\n开始时间：{THIS_UPDATE_TIME}\n当前时间：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n本次执行更新了{THIS_UPDATE_KEYWORD_NUM_KS}个关键词:{THIS_UPDATE_KEYWORDS}\n本次执行更新了{THIS_UPDATE_CREATOR_NUM_KS}个作者，{THIS_UPDATE_VIDEO_NUM_KS}个作品\n耗时：{time.perf_counter() - now}秒"
+        print(message)
+        # feishu_api.sendToFeishu(message)
+    finally:
+        STOP_THREAD = True
 
 if __name__ == "__main__":
-    get_user_info_by_kuaishou_id("3x6s6niqx5xs3k4")
-
+    task_kuaishou(time.perf_counter())

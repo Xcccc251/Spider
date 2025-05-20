@@ -6,6 +6,7 @@ from fastapi import FastAPI, APIRouter
 from bilibili_scrawler import task_bilibili
 from douyin_scrawler import task_douyin
 from feishu_api import sendToFeishu
+from kuaishou_scrawler import task_kuaishou
 from redis_util import delete_lock
 from bilibili_scrawler import THIS_UPDATE_TIME, THIS_REQUEST_TIME
 
@@ -52,6 +53,26 @@ async def douyin_script(now):
     print(message)
     sendToFeishu(message)
 
+
+async def kuaishou_script(now):
+    message = f"🚀 Kuaishou脚本开始执行\n开始时间：{THIS_UPDATE_TIME}\n当前时间：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}"
+    sendToFeishu(message)
+    print(message)
+    retries = 0
+    while retries < 3:
+        try:
+            await asyncio.to_thread(task_kuaishou,now)
+            return
+        except Exception as e:
+            error = str(e)
+            print(error)
+            retries += 1
+
+    message = f"❌ Kuaishou脚本执行失败\n开始时间：{THIS_UPDATE_TIME}\n当前时间：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n耗时：{time.perf_counter() - now}秒\n错误信息：{error}"
+    print(message)
+    sendToFeishu(message)
+
+
 @router.post("/invoke")
 async def invoke_api():
     global LOCK
@@ -65,6 +86,8 @@ async def invoke_api():
     await bilibili_script(now)
     now = time.perf_counter()
     await douyin_script(now)
+    now = time.perf_counter()
+    await kuaishou_script(now)
     LOCK = False
 
 

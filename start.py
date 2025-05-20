@@ -44,6 +44,15 @@ PROXY_API_PARAMS = {
     "protocol": 1,
     "sign": "8c816d4b41a00af3450de7f30064ccad"
 }
+PROXY_API_PARAMS_KS = {
+    "key": "0k84pwav",
+    "pattern": "json",
+    "count": 5,
+    "need": 1100,
+    "mr": 1,
+    "protocol": 1,
+    "sign": "8c816d4b41a00af3450de7f30064ccad"
+}
 PROXY_UPDATE_INTERVAL = 5 * 60
 
 VIDEO_RESPONSE_TIME_SUM = 0.0
@@ -136,6 +145,55 @@ def get_videos_filename(mid):
 ALL_PROXY_IP = []
 
 
+def fetch_proxy_list_ks():
+    """
+    从API获取代理IP列表
+
+    Returns:
+        list: 代理IP列表，格式为 [{'ip': '1.2.3.4', 'port': 8080, 'expire': '2025-03-18 12:00:39'}, ...]
+    """
+
+    logger.info("正在获取IP代理锁...")
+    ok,id = get_lock("bilibili_scrawler:proxy_list")
+
+    if ok == False:
+        logger.error("获取IP代理锁失败")
+        time.sleep(5)
+        return []
+
+    logger.info("获取IP代理锁成功")
+
+    try:
+        logger.info("正在获取代理IP列表...")
+        response = requests.get(PROXY_API_URL, params=PROXY_API_PARAMS_KS)
+
+        if response.status_code != 200:
+            logger.error(f"获取代理IP失败，状态码: {response.status_code}")
+            logger.error(f"响应内容: {response.text[:200]}")
+            return []
+
+        # API返回的content-type是text/plain，需要手动解析JSON
+        try:
+            data = json.loads(response.text)
+            if data.get("code") == 200 and "data" in data:
+                proxies = data["data"]
+                ALL_PROXY_IP.append(proxies)
+                logger.info(f"成功获取 {len(proxies)} 个代理IP")
+                logger.info(f"代理IP列表: {proxies}")
+                # 更新全局代理列表
+                set_proxies(proxies)
+
+                return proxies
+            else:
+                logger.error(f"代理API返回非成功状态: {data}")
+                return []
+        except json.JSONDecodeError:
+            logger.error(f"解析代理API响应失败: {response.text[:200]}")
+            return []
+    except Exception as e:
+        logger.error(f"获取代理IP时出错: {e}")
+        return []
+
 def fetch_proxy_list():
     """
     从API获取代理IP列表
@@ -208,6 +266,26 @@ def get_random_proxy():
         return random.choice(proxies)
 
     return random.choice(available_proxies)
+
+def get_random_proxy_ks():
+    proxies = get_proxies()
+
+    if not proxies:
+        logger.info("缓存未找到IP池，尝试更新 ...")
+        fetch_proxy_list_ks()
+        proxies = get_proxies()
+
+    # 过滤掉黑名单中的代理
+    available_proxies = [p for p in proxies if p['ip'] not in proxy_blacklist]
+
+    if len(available_proxies) == 0:
+        logger.info("IP池无可用IP，尝试更新 ...")
+        fetch_proxy_list_ks()
+        proxies = get_proxies()
+        return random.choice(proxies)
+
+    return random.choice(available_proxies)
+
 
 def add_proxy_to_blacklist(ip):
     """

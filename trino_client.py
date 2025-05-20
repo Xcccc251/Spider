@@ -362,6 +362,97 @@ def insert_douyin_video_details(video_details, user_detail):
         return
 
 
+def insert_kuaishou_user_detail(user_detail):
+    gender = "unknown"
+    if user_detail["gender"] == 'M':
+        gender = "男"
+    elif user_detail["gender"] == 'F':
+        gender = "女"
+    try:
+        sql = f"""
+            INSERT INTO iceberg.dap_dw.koc_creators
+            VALUES
+            ('{str(datetime.now().date())}',
+            'kuaishou',
+            '{user_detail["user_id"]}',
+            '{user_detail["user_name"].replace("'", "''")}',
+            '{user_detail["home_url"].replace("'", "''")}',
+            '{user_detail["avatar_url"].replace("'", "''")}',
+            '',
+            '',
+            '{user_detail["fans"]}',
+            '',
+            '',
+            '{gender}',
+            '{user_detail["register_time"]}',
+            DATE_TRUNC('second',CURRENT_TIMESTAMP),
+            DATE_TRUNC('second',CURRENT_TIMESTAMP),
+            '{user_detail["tags"].replace("'", "''")}',
+            ''
+            )
+        """
+        # presto_t.run_sync(sql, False, 'trino')
+        run_sql_sync(sql)
+    except Exception as e:
+        print(f"上传数据库出错:{e}")
+        return
+
+def insert_kuaishou_video_details(video_details, user_detail):
+    gender = "unknown"
+    if user_detail["gender"] == 'M':
+        gender = "男"
+    elif user_detail["gender"] == 'F':
+        gender = "女"
+    value_list = []
+    batch_size = 600
+    total_videos = len(video_details)
+    try:
+        for i, video_detail in enumerate(video_details, 1):
+            value = f"""
+                (
+                '{str(datetime.now().date())}',
+                'kuaishou',
+                '{video_detail["kuaishou_user_id"]}',
+                '{video_detail["video_id"]}',
+                '{video_detail["title"].replace("'", "''")}',
+                '{video_detail["video_link"].replace("'", "''")}',
+                '{video_detail["play_count"]}',
+                '{video_detail["like_count"]}',
+                '0',
+                '0',
+                '0',
+                '0',
+                '0',
+                '0',
+                '0',
+                '',
+                '',
+                '{user_detail["fans"]}',
+                '',
+                '',
+                '{gender}',
+                '{video_detail["create_time"]}',
+                DATE_TRUNC('second',CURRENT_TIMESTAMP),
+                DATE_TRUNC('second',CURRENT_TIMESTAMP),
+                '{video_detail["tags"].replace("'", "''")}',
+                '{video_detail["duration"]}'
+                )
+            """
+            value_list.append(value)
+
+
+            if i % batch_size == 0 or i == total_videos:
+                sql = f"""
+                    INSERT INTO iceberg.dap_dw.koc_posts
+                    VALUES
+                    {",".join(value_list)}
+                """
+                # presto_t.run_sync(sql, False, 'trino')
+                run_sql_sync(sql)
+                value_list = []  # 清空当前批次
+    except Exception as e:
+        print(f"上传数据库出错:{e}")
+        return
 
 def get_creators_by_dt_bilibili():
     creator_id_list = []
@@ -386,6 +477,20 @@ def get_creators_by_dt_douyin():
     for row in rows:
         creator_id_list.append(row[0])
     return creator_id_list
+
+def get_creators_by_dt_kuaishou():
+    creator_id_list = []
+    sql = f"""
+        select creator_id from iceberg.dap_dw.koc_creators
+        where dt = '{get_dt()}' and media = 'kuaishou'
+    """
+    rows = run_sql(sql)
+    if rows is None:
+        return creator_id_list
+    for row in rows:
+        creator_id_list.append(row[0])
+    return creator_id_list
+
 
 def is_added_by_mid(mid):
     presto_t = Presto()

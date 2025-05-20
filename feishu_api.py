@@ -72,34 +72,42 @@ def get_up_list_by_range(access_token,spreadsheetToken,sheetId,start,end):
     return up_list
 
 def get_key_list_by_range(access_token,spreadsheetToken,sheetId,start,end):
-    headers = {
-        "Authorization" : f"Bearer {access_token}",
-        "Content-Type": "application/json; charset=utf-8"
-    }
-    range = f"{sheetId}!A{start}:C{end}"
-    response = requests.get(
-        f"https://open.feishu.cn/open-apis/sheets/v2/spreadsheets/{spreadsheetToken}/values/{range}",
-        headers=headers,
-        # params=params,
-        timeout=10
-    )
-    lists = response.json().get("data").get("valueRange").get("values")
-    keyword_list = []
-    cur_index = start
-    for list in lists:
-        if list[0] == None:
-            continue
-        if list[0] == "":
-            continue
-        keyword = {
-            "row_id" : cur_index,
-            "keyword" : str(list[0]),
-            "state" : str(list[1]),
-            "updated_at": str(list[2])
-        }
-        keyword_list.append(keyword)
-        cur_index += 1
-    return keyword_list
+    retries = 0 
+    while retries < 3:
+        try:
+            headers = {
+                "Authorization" : f"Bearer {access_token}",
+                "Content-Type": "application/json; charset=utf-8"
+            }
+            range = f"{sheetId}!A{start}:C{end}"
+            response = requests.get(
+                f"https://open.feishu.cn/open-apis/sheets/v2/spreadsheets/{spreadsheetToken}/values/{range}",
+                headers=headers,
+                # params=params,
+                timeout=10
+            )
+            lists = response.json().get("data").get("valueRange").get("values")
+            keyword_list = []
+            cur_index = start
+            for list in lists:
+                if list[0] == None:
+                    continue
+                if list[0] == "":
+                    continue
+                keyword = {
+                    "row_id" : cur_index,
+                    "keyword" : str(list[0]),
+                    "state" : str(list[1]),
+                    "updated_at": str(list[2])
+                }
+                keyword_list.append(keyword)
+                cur_index += 1
+            return keyword_list
+        except Exception as e:
+            print(e)
+            retries += 1
+
+
 
 def update_state_by_rowId(access_token,spreadsheetToken,sheetId,row_id,update_time):
     headers = {
@@ -227,6 +235,51 @@ def get_keyword_list_by_range_douyin(access_token,spreadsheetToken,sheetId,start
             retries += 1
     return []
 
+
+def get_keyword_list_by_range_kuaishou(access_token,spreadsheetToken,sheetId,start,end):
+    retries = 0
+    while retries < 3:
+        try:
+            headers = {
+                "Authorization": f"Bearer {access_token}",
+                "Content-Type": "application/json; charset=utf-8"
+            }
+            max_col_index = get_max_col_index(access_token, spreadsheetToken, sheetId)
+            range = f"{sheetId}!A{start}:{max_col_index}{end}"
+            response = requests.get(
+                f"https://open.feishu.cn/open-apis/sheets/v2/spreadsheets/{spreadsheetToken}/values/{range}",
+                headers=headers,
+                # params=params,
+                timeout=10
+            )
+            lists = response.json().get("data").get("valueRange").get("values")
+            keyword_list = []
+            cur_index = start
+            keyword_index = get_col_index(get_col(access_token,spreadsheetToken,sheetId,"keyword"))
+            update_time_index = get_col_index(get_col(access_token, spreadsheetToken, sheetId, "update_time"))
+            for list in lists:
+                if list[keyword_index] == None:
+                    cur_index += 1
+                    continue
+                if list[keyword_index] == "":
+                    cur_index += 1
+                    continue
+                if is_valid_datetime(list[update_time_index]):
+                    cur_index += 1
+                    continue
+                keyword = {
+                    "row_id": cur_index,
+                    "keyword": str(list[keyword_index]),
+                    "update_time": str(list[update_time_index])
+                }
+                keyword_list.append(keyword)
+                cur_index += 1
+
+            return keyword_list
+        except Exception as e:
+            print(e)
+            retries += 1
+    return []
 
 def get_dt():
     return str(datetime.now().date())

@@ -1,6 +1,9 @@
+from concurrent.futures import ThreadPoolExecutor
+import threading
 from DrissionPage import ChromiumPage, ChromiumOptions
 import time,cv2,random
 import numpy as np
+from start import logger
 def identify_gap(bg, cut,bg_disp_width):
     bg_img = cv2.imread(bg)  # 背景图片
     _, bg_actual_width, _ = bg_img.shape
@@ -52,54 +55,169 @@ def get_tracks_2(distance, seconds=1, ease_func=ease_out_quart):
         offsets.append(offset)
 
     return tracks
-bg='bg-img.png'
-slider='slider-img.png'
+# bg='bg-img.png'
+# slider='slider-img.png'
 
-co = ChromiumOptions()
-co.headless()
-co.set_argument('--disable-gpu')
-co.set_argument("--disable-blink-features=AutomationControlled")
-co.set_user_agent(
-    'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/127.0.0.0 Safari/537.36')
-co.set_argument('--charset=UTF-8')  # 设置编码为 UTF-8
-co.incognito(True)
-page = ChromiumPage(addr_or_opts=co)
-page.clear_cache()
+# co = ChromiumOptions()
+# co.headless()
+# co.set_argument('--disable-gpu')
+# co.set_argument("--disable-blink-features=AutomationControlled")
+# co.set_user_agent(
+#     'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/127.0.0.0 Safari/537.36')
+# co.set_argument('--charset=UTF-8')  # 设置编码为 UTF-8
+# co.incognito(True)
+# page = ChromiumPage(addr_or_opts=co)
+# page.clear_cache()
 
-page.get('https://www.kuaishou.com/?isHome=1')
-print(page.cookies())
-time.sleep(5)
-if '<iframe' in page.html:
-    print('需要滑动验证码')
-    iframe = page.get_frame(1)
-    container=iframe('@class:image-container')
-    slider_btn = iframe('@class=slider-btn')
-    disp_width=float(container.style('width').replace('px','').strip())
-    iframe('@class=bg-img').save(name=bg,rename=False)
-    slider_ele=iframe('@class=slider-img')
-    slide_offset=float(slider_ele.style('left').replace('px','').strip())
-    slider_ele.save(name=slider,rename=False)
-    print(disp_width,slide_offset)
-    distance=round(identify_gap(bg, slider,disp_width) - slide_offset)
-    track=get_tracks_2(distance,1,ease_out_quad)
-    print(f'在页面上x轴实际要拖动：{distance}')
-    print('track',track)
-    page.actions.hold(slider_btn)
-    for t in track:
-        page.actions.move(t,random.randint(-5, 5))
-        time.sleep(0.01)
-    page.listen.start('kSecretApiVerify')
-    page.actions.release()
-    captcha_rsp = page.listen.wait()
-    captcha_res=captcha_rsp.response.body
-    if captcha_res['desc']=='ok':
-        #成功
-        pass
-    print(captcha_res)
-    page.listen.stop()
-    # 阻塞用
-    while True:
-        time.sleep(60)
+# page.get('https://www.kuaishou.com/?isHome=1')
+# print(page.cookies())
+# time.sleep(5)
+# if '<iframe' in page.html:
+#     print('需要滑动验证码')
+#     iframe = page.get_frame(1)
+#     container=iframe('@class:image-container')
+#     slider_btn = iframe('@class=slider-btn')
+#     disp_width=float(container.style('width').replace('px','').strip())
+#     iframe('@class=bg-img').save(name=bg,rename=False)
+#     slider_ele=iframe('@class=slider-img')
+#     slide_offset=float(slider_ele.style('left').replace('px','').strip())
+#     slider_ele.save(name=slider,rename=False)
+#     print(disp_width,slide_offset)
+#     distance=round(identify_gap(bg, slider,disp_width) - slide_offset)
+#     track=get_tracks_2(distance,1,ease_out_quad)
+#     print(f'在页面上x轴实际要拖动：{distance}')
+#     print('track',track)
+#     page.actions.hold(slider_btn)
+#     for t in track:
+#         page.actions.move(t,random.randint(-5, 5))
+#         time.sleep(0.01)
+#     page.listen.start('kSecretApiVerify')
+#     page.actions.release()
+#     captcha_rsp = page.listen.wait()
+#     captcha_res=captcha_rsp.response.body
+#     if captcha_res['desc']=='ok':
+#         #成功
+#         pass
+#     print(captcha_res)
+#     page.listen.stop()
+#     # 阻塞用
+#     while True:
+#         time.sleep(60)
 
-page.close()
-page.quit()
+# page.close()
+# page.quit()
+def init_browser():
+    """初始化独立浏览器配置"""
+    co = ChromiumOptions().auto_port()
+    co.headless()
+    co.set_argument('--disable-gpu')
+    co.set_argument('--no-sandbox')  # 无沙盒模式
+    co.set_argument('--headless=new')  # 无界面系统添加
+    co.set_argument("--disable-blink-features=AutomationControlled")
+    co.set_user_agent(
+        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/127.0.0.0 Safari/537.36')
+    co.set_argument('--charset=UTF-8')  # 设置编码为 UTF-8
+    co.incognito(True)
+    return ChromiumPage(addr_or_opts=co)
+
+def fetch_single_did(browser):
+    """单个获取任务"""
+    try:
+        browser.clear_cache()
+        browser.get("https://www.kuaishou.com/?isHome=1")
+        time.sleep(5)
+        cookies = browser.cookies()
+        for data in cookies:
+            if data['name'] == 'did':
+                return data['value']
+        return None
+    finally:
+        browser.close()  # 关闭当前实例
+
+def concurrent_get_dids():
+    """并发获取多个did"""
+    results = []
+    with ThreadPoolExecutor(max_workers=4) as executor:
+        futures = []    
+
+        for i in range(4):
+            browser = init_browser()  # 每个任务独立实例
+            futures.append(executor.submit(fetch_single_did, browser))
+            # futures.append(executor.submit(get_new_did))
+        
+        
+        for future in futures:
+            if (did := future.result()):
+                results.append(did)
+    return results
+
+
+did_cd_lock = threading.Lock()
+DID_CD = 3
+DIDS_IN_CD = []
+def add_did_to_cd(did):
+    """
+    did冷却
+    
+    """
+    with did_cd_lock:
+        DIDS_IN_CD.append(did)
+    logger.warning(f"did: {did} 进入冷却")
+
+    # 创建定时任务，在一段时间后从cdlist中移除
+    def remove_from_cdlist():
+        time.sleep(DID_CD)
+        with did_cd_lock:
+            if did in DIDS_IN_CD:
+                DIDS_IN_CD.remove(did)
+                logger.info(f"did: {did} 冷却完毕")
+
+    # 启动后台线程处理黑名单超时
+    threading.Thread(target=remove_from_cdlist, daemon=True).start()
+
+
+DID_LOCK = threading.Lock()
+DIDS = []
+def get_dids():
+    global DIDS
+    with DID_LOCK:
+        logger.info("正在更新did......")
+        DIDS = concurrent_get_dids()
+        logger.info(f"did更新成功:{DIDS}")
+
+
+def get_random_did():
+    with DID_LOCK:
+        available_dids = [did for did in DIDS if did not in DIDS_IN_CD]
+        if len(available_dids) == 0:
+            logger.info("DID池无可用DID...")
+            did = random.choice(DIDS)
+            return did
+        did = random.choice(available_dids)
+        return did
+
+
+def get_new_did():
+    co = ChromiumOptions()
+    co.headless()
+    co.set_argument('--no-sandbox')  # 无沙盒模式
+    co.set_argument('--disable-gpu')
+    co.set_argument('--headless=new')  # 无界面系统添加
+    co.set_argument("--disable-blink-features=AutomationControlled")
+    co.set_user_agent(
+        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/127.0.0.0 Safari/537.36')
+    co.set_argument('--charset=UTF-8')  # 设置编码为 UTF-8
+    co.incognito(True)
+
+    page = ChromiumPage(addr_or_opts=co)
+    page.clear_cache()
+    page.get("https://www.kuaishou.com/?isHome=1")
+    time.sleep(5)
+
+    cookies = page.cookies()
+    page.close()
+    page.quit()
+    for data in cookies:
+        if data['name'] == 'did':
+            return data['value']
+    return ""
