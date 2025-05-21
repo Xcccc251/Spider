@@ -101,8 +101,7 @@ def ms_timestamp_to_datetime(timestamp_ms: int) -> str:
 
 
 def get_posts_by_kuaishou_id(kuaishou_id):
-    did = get_new_did()
-    is_valid_did(did)
+    did = get_new_did_v2()
     post_list = []
     p = 1
     pcursor = ""
@@ -151,8 +150,7 @@ def get_posts_by_kuaishou_id(kuaishou_id):
                 if len(response.json()["data"]["visionProfilePhotoList"]["feeds"]) == 0:
                     bad_times += 1 
                     if bad_times >= 5:
-                        did = get_new_did()
-                        is_valid_did(did)
+                        did = get_new_did_v2()
                         bad_times  = 0
                     retries += 1
                     time.sleep(2)
@@ -197,8 +195,7 @@ def get_posts_by_kuaishou_id(kuaishou_id):
                 logger.error(f"Unexpected error: {str(e)}", exc_info=True)
                 bad_times += 1 
                 if bad_times >= 5:
-                    did = get_new_did()
-                    is_valid_did(did)
+                    did = get_new_did_v2()
                     bad_times = 0
                 print(response.json())
                 # add_did_to_cd(cookies['did'])
@@ -441,7 +438,7 @@ def get_user_info_by_kuaishou_id(kuaishou_id):
 
             response = requests.post(url, json=json, proxies=proxies, cookies=cookies, headers=headers, timeout=4)
             logger.info(f"Response status code: {response.status_code}")
-            print(response.json())
+            # print(response.json())
             user_id = response.json()["data"]["visionProfile"]["userProfile"]["profile"]["user_id"]
             user_info = {
                 "user_id": user_id,
@@ -508,8 +505,8 @@ def thread_update():
     update_did_thread = threading.Thread(target=update_did,daemon=True)
     update_did_thread.start()
 
-    # thread_insert_to_trino_thread = threading.Thread(target=thread_insert_to_trino, daemon=True)
-    # thread_insert_to_trino_thread.start()
+    thread_insert_to_trino_thread = threading.Thread(target=thread_insert_to_trino, daemon=True)
+    thread_insert_to_trino_thread.start()
 
 
 
@@ -709,12 +706,14 @@ def thread_insert_to_trino():
             detail = DETAIL_DATA.copy()
             DETAIL_DATA.clear()
         with INSERT_LOCK:
+            if len(detail) > 0:
+                print(len(detail))
             for item in detail:
                 try:
                     logger.info(f"第{item['index']}个作者 正在上传数据库......")
                     user_detail = item["user_detail"]
                     video_details = item["video_details"]
-                    register_time = ms_timestamp_to_datetime(video_details[-1]["photo"]["timestamp"])
+                    register_time = ms_timestamp_to_datetime(video_details[-1]["create_time"])
                     user_detail["register_time"] = register_time
 
                     if user_detail == {}:
@@ -772,16 +771,18 @@ def task_keyword_list_kuaishou_full_update():
             logger.info(f"需要查询 {len(need_author_list)} 个作者")
             print(f"Need:{need_author_list}")
             print(f"Not Need:{not_need_author_list}")
-            # index = 1
-            # for author in not_need_author_list:
-            #     kuaishou_id = author["kuaishou_id"]
-            #     logger.info(f"正在更新作者标签{index}/{len(not_need_author_list)}，kuaishou_id:{kuaishou_id}")
-            #     index += 1
-            #     tags = get_tags_by_id_and_media(sec_uid, "kuaishou")
-            #     if keyword in tags:
-            #         continue
-            #     tags.append(keyword)
-            #     update_tags_by_id_and_media(tags,sec_uid,"kuaishou")
+
+            index = 1
+            for author in not_need_author_list:
+                kuaishou_id = author["kuaishou_id"]
+                logger.info(f"正在更新作者标签{index}/{len(not_need_author_list)}，kuaishou_id:{kuaishou_id}")
+                index += 1
+                tags = get_tags_by_id_and_media(kuaishou_id, "kuaishou")
+                if keyword in tags:
+                    continue
+                tags.append(keyword)
+                update_tags_by_id_and_media(tags,kuaishou_id,"kuaishou")
+
             index = 1
             for author in need_author_list:
                 author['index'] = index
@@ -789,38 +790,56 @@ def task_keyword_list_kuaishou_full_update():
 
             for author in need_author_list:
                 kuaishou_id = author["kuaishou_id"]
-                logger.info(f"正在查询{author['index']}/{need_author_list}......")
-                THIS_UPDATE_CREATOR_NUM_KS += 1
-                THIS_UPDATE_CREATORS_KS.append(kuaishou_id)
 
-                logger.info(f"Starting to get user detail,kuaishou_id:{kuaishou_id}")
-                user_detail = get_user_info_by_kuaishou_id(kuaishou_id)
-                user_detail["tags"] = str([keyword])
-                if user_detail == {}:
-                    logger.info(f"用户信息查询失败，kuaishou_id:{kuaishou_id}")
-                    return {},[]
-                logger.info(f"用户信息查询完毕，kuaishou_id:{kuaishou_id}")
+                with ThreadPoolExecutor(max_workers=8) as executor:
+                    futures = [executor.submit(task_author, author,len(need_author_list),keyword) for author in need_author_list]
+                
+                start_time = time.time()
+                timeout = 20 * 60
 
-                video_details = get_posts_by_kuaishou_id(kuaishou_id)
-                if video_details == []:
-                    logger.info(f"没有视频，kuaishou_id:{kuaishou_id}")
-                    return {},[]
-                logger.info(f"视频列表查询完毕，kuaishou_id:{kuaishou_id}")
-                THIS_UPDATE_VIDEO_NUM_KS += len(video_details)
-                logger.info(f"第{author['index']}个作者 正在上传数据库......")
-                register_time = video_details[-1]["create_time"]
-                user_detail["register_time"] = register_time
+                while DETAIL_DATA != [] or INSERT_LOCK.locked():
+                    current_time = time.time()
+                    elapsed_time = current_time - start_time
+                    
+                    # 检查是否超时
+                    if elapsed_time > timeout:
+                        logger.warning(f"等待数据库上传超过20分钟，强制结束等待")
+                        break
+                    logger.info(f"关键词'{keyword}'的{len(need_author_list)}个作者查询完毕，正在上传数据库......")
+                    time.sleep(5)
+                
+                # logger.info(f"正在查询{author['index']}/{len(need_author_list)}......")
+                # THIS_UPDATE_CREATOR_NUM_KS += 1
+                # THIS_UPDATE_CREATORS_KS.append(kuaishou_id)
 
-                if user_detail == {}:
-                    continue
-                logger.info(f"第{author['index']}个作者 正在上传用户详细......")
-                insert_kuaishou_user_detail(user_detail)
+                # logger.info(f"Starting to get user detail,kuaishou_id:{kuaishou_id}")
+                # user_detail = get_user_info_by_kuaishou_id(kuaishou_id)
+                # user_detail["tags"] = str([keyword])
+                # if user_detail == {}:
+                #     logger.info(f"用户信息查询失败，kuaishou_id:{kuaishou_id}")
+                #     return {},[]
+                # logger.info(f"用户信息查询完毕，kuaishou_id:{kuaishou_id}")
 
-                if video_details == []:
-                    continue
-                logger.info(f"第{author['index']}个作者 正在上传视频详细......")
-                insert_kuaishou_video_details(video_details, user_detail)
-                logger.info(f"第{author['index']}个作者 上传完成")
+                # video_details = get_posts_by_kuaishou_id(kuaishou_id)
+                # if video_details == []:
+                #     logger.info(f"没有视频，kuaishou_id:{kuaishou_id}")
+                #     return {},[]
+                # logger.info(f"视频列表查询完毕，kuaishou_id:{kuaishou_id}")
+                # THIS_UPDATE_VIDEO_NUM_KS += len(video_details)
+                # logger.info(f"第{author['index']}个作者 正在上传数据库......")
+                # register_time = video_details[-1]["create_time"]
+                # user_detail["register_time"] = register_time
+
+                # if user_detail == {}:
+                #     continue
+                # logger.info(f"第{author['index']}个作者 正在上传用户详细......")
+                # insert_kuaishou_user_detail(user_detail)
+
+                # if video_details == []:
+                #     continue
+                # logger.info(f"第{author['index']}个作者 正在上传视频详细......")
+                # insert_kuaishou_video_details(video_details, user_detail)
+                # logger.info(f"第{author['index']}个作者 上传完成")
 
 
 
@@ -840,8 +859,6 @@ def task_author(author : dict,sum,keyword):
     kuaishou_id = author["kuaishou_id"]
     logger.info(f"正在查询第{author['index']}个作者...... {author['index']}/{sum}")
 
-    # if not is_valid_user(kuaishou_id):
-    #     return {},[]
     THIS_UPDATE_CREATOR_NUM_KS += 1
     THIS_UPDATE_CREATORS_KS.append(kuaishou_id)
 
@@ -958,7 +975,13 @@ def is_valid_user(kuaishou_id):
     return False
     
 
-
+GET_DID_LOCK = threading.Lock()
+def get_new_did_v2():
+    with GET_DID_LOCK:
+        did = get_new_did()
+        is_valid_did(did)
+    return did
+        
 
 
 
@@ -971,7 +994,7 @@ def task_kuaishou(now):
         insert_success_log_by_media("kuaishou")
         message = f"✅ Kuaishou脚本执行完成\n开始时间：{THIS_UPDATE_TIME}\n当前时间：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n本次执行更新了{THIS_UPDATE_KEYWORD_NUM_KS}个关键词:{THIS_UPDATE_KEYWORDS}\n本次执行更新了{THIS_UPDATE_CREATOR_NUM_KS}个作者，{THIS_UPDATE_VIDEO_NUM_KS}个作品\n耗时：{time.perf_counter() - now}秒"
         print(message)
-        # feishu_api.sendToFeishu(message)
+        feishu_api.sendToFeishu(message)
     finally:
         STOP_THREAD = True
 
