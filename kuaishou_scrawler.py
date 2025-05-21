@@ -978,8 +978,8 @@ def is_valid_user(kuaishou_id):
 GET_DID_LOCK = threading.Lock()
 def get_new_did_v2():
     with GET_DID_LOCK:
-        did = get_new_did()
-        is_valid_did(did)
+        did = get_new_did()    
+    is_valid_did(did)
     return did
         
 
