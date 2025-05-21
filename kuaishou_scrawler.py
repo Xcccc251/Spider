@@ -713,7 +713,7 @@ def thread_insert_to_trino():
                     logger.info(f"第{item['index']}个作者 正在上传数据库......")
                     user_detail = item["user_detail"]
                     video_details = item["video_details"]
-                    register_time = ms_timestamp_to_datetime(video_details[-1]["create_time"])
+                    register_time = video_details[-1]["create_time"]
                     user_detail["register_time"] = register_time
 
                     if user_detail == {}:
