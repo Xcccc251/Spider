@@ -11,8 +11,7 @@ RUN sed -i 's|http://deb.debian.org|http://ftp.cn.debian.org|g' /etc/apt/sources
 RUN sed -i 's|http://security.debian.org|https://mirrors.tuna.tsinghua.edu.cn/debian-security|g' /etc/apt/sources.list
 
 # 安装系统依赖（包括 Chromium 和浏览器驱动）
-RUN apt-get -oAcquire::http::Proxy="http://ftp.cn.debian.org/debian/" update && \
-    apt-get -o Acquire::http::Proxy="http://ftp.cn.debian.org/debian/" install -y \
+RUN apt-get update && apt-get install -y \
     chromium \
     chromium-driver \
     fonts-noto-cjk \
