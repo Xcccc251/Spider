@@ -1,36 +1,36 @@
 from concurrent.futures import ThreadPoolExecutor
 import threading
 from DrissionPage import ChromiumPage, ChromiumOptions
-import time,cv2,random
+import time,random
 import numpy as np
 from start import logger
-def identify_gap(bg, cut,bg_disp_width):
-    bg_img = cv2.imread(bg)  # 背景图片
-    _, bg_actual_width, _ = bg_img.shape
-    cut_img = cv2.imread(cut)  # 缺口图片
-    # 识别图片边缘
-    bg_edge = cv2.Canny(bg_img, 100, 200)
-    cut_edge = cv2.Canny(cut_img, 100, 200)
-    # 转换图片格式
-    bg_pic = cv2.cvtColor(bg_edge, cv2.COLOR_GRAY2RGB)
-    cut_pic = cv2.cvtColor(cut_edge, cv2.COLOR_GRAY2RGB)
-    # 边缘匹配
-    matrix = cv2.matchTemplate(bg_pic, cut_pic, cv2.TM_CCOEFF_NORMED)
-    matrix_copy = matrix.copy()
-    # 从匹配度前三的点里随便选一个符合规范的
-    top_values = []
-    top_locs = []
+# def identify_gap(bg, cut,bg_disp_width):
+#     bg_img = cv2.imread(bg)  # 背景图片
+#     _, bg_actual_width, _ = bg_img.shape
+#     cut_img = cv2.imread(cut)  # 缺口图片
+#     # 识别图片边缘
+#     bg_edge = cv2.Canny(bg_img, 100, 200)
+#     cut_edge = cv2.Canny(cut_img, 100, 200)
+#     # 转换图片格式
+#     bg_pic = cv2.cvtColor(bg_edge, cv2.COLOR_GRAY2RGB)
+#     cut_pic = cv2.cvtColor(cut_edge, cv2.COLOR_GRAY2RGB)
+#     # 边缘匹配
+#     matrix = cv2.matchTemplate(bg_pic, cut_pic, cv2.TM_CCOEFF_NORMED)
+#     matrix_copy = matrix.copy()
+#     # 从匹配度前三的点里随便选一个符合规范的
+#     top_values = []
+#     top_locs = []
 
-    for _ in range(3):  # 找到前三个最大值
-        (minVal, maxVal, minLoc, maxLoc) = cv2.minMaxLoc(matrix_copy)
-        top_values.append(maxVal)
-        top_locs.append(maxLoc)
-        matrix_copy[maxLoc[1], maxLoc[0]] = -999  # 假设不会出现
-    # min_val, max_val, min_loc, max_loc = cv2.minMaxLoc(matrix)  # 寻找最优匹配
-    for i in [coor[0]*bg_disp_width/bg_actual_width for coor in top_locs]:
-        if i >150:
-            return i
-    return None
+#     for _ in range(3):  # 找到前三个最大值
+#         (minVal, maxVal, minLoc, maxLoc) = cv2.minMaxLoc(matrix_copy)
+#         top_values.append(maxVal)
+#         top_locs.append(maxLoc)
+#         matrix_copy[maxLoc[1], maxLoc[0]] = -999  # 假设不会出现
+#     # min_val, max_val, min_loc, max_loc = cv2.minMaxLoc(matrix)  # 寻找最优匹配
+#     for i in [coor[0]*bg_disp_width/bg_actual_width for coor in top_locs]:
+#         if i >150:
+#             return i
+#     return None
 
 
 def ease_out_quad(x):
