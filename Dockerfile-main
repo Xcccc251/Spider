@@ -8,7 +8,8 @@ WORKDIR /app
 ENV TZ=Asia/Shanghai
 
 # 安装系统依赖（包括 Chromium 和浏览器驱动）
-RUN apt-get update && apt-get install -y \
+RUN apt-get -o Acquire::http::Proxy="https://mirrors.tuna.tsinghua.edu.cn/debian/" update && \
+    apt-get -o Acquire::http::Proxy="https://mirrors.tuna.tsinghua.edu.cn/debian/" install -y \
     chromium \
     chromium-driver \
     fonts-noto-cjk \
