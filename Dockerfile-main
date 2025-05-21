@@ -7,9 +7,12 @@ WORKDIR /app
 
 ENV TZ=Asia/Shanghai
 
+RUN sed -i 's|http://deb.debian.org|http://ftp.cn.debian.org|g' /etc/apt/sources.list.d/debian.sources
+RUN sed -i 's|http://security.debian.org|https://mirrors.tuna.tsinghua.edu.cn/debian-security|g' /etc/apt/sources.list.d/debian.sources
+
 # 安装系统依赖（包括 Chromium 和浏览器驱动）
-RUN apt-get -o Acquire::http::Proxy="https://mirrors.tuna.tsinghua.edu.cn/debian/" update && \
-    apt-get -o Acquire::http::Proxy="https://mirrors.tuna.tsinghua.edu.cn/debian/" install -y \
+RUN apt-get -oAcquire::http::Proxy="http://ftp.cn.debian.org/debian/" update && \
+    apt-get -o Acquire::http::Proxy="http://ftp.cn.debian.org/debian/" install -y \
     chromium \
     chromium-driver \
     fonts-noto-cjk \
