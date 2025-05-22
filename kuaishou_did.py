@@ -185,7 +185,6 @@ def get_dids():
         DIDS = concurrent_get_dids()
         logger.info(f"did更新成功:{DIDS}")
 
-
 def get_random_did():
     with DID_LOCK:
         available_dids = [did for did in DIDS if did not in DIDS_IN_CD]
@@ -211,7 +210,7 @@ def get_new_did():
 
     page = ChromiumPage(addr_or_opts=co)
     page.clear_cache()
-    page.get("https://www.kuaishou.com/?isHome=1")
+    page.get("https://m.kuaishou.com/")
     time.sleep(5)
 
     cookies = page.cookies()
