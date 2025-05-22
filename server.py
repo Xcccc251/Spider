@@ -1,9 +1,10 @@
 import asyncio
+import json
 import os
 import time
 from contextlib import asynccontextmanager
 from datetime import datetime
-from fastapi import FastAPI, APIRouter
+from fastapi import FastAPI, APIRouter, Request
 from pydantic import BaseModel
 from bilibili_scrawler import task_bilibili
 from douyin_scrawler import task_douyin
@@ -73,17 +74,24 @@ async def kuaishou_script(now):
     message = f"❌ Kuaishou脚本执行失败\n开始时间：{THIS_UPDATE_TIME}\n当前时间：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n耗时：{time.perf_counter() - now}秒\n错误信息：{error}"
     print(message)
     sendToFeishu(message)
+  
 
-
-class InvokeRequest(BaseModel):
-    type : str 
-    
 @router.post("/invoke")
-async def invoke_api(request: InvokeRequest):
-    if request.type == "exit":
+async def invoke_api(request: Request):
+    body_bytes = await request.body()
+    print(body_bytes)
+    try:
+        body = json.loads(body_bytes.decode("utf-8")) if body_bytes else None
+    except Exception:
+        return {"message" : "cannot parse json"}
+    if body == None:
+        return {"message" : "no body"}
+
+
+    if body['type'] == "exit":
         sendToFeishu("✅ 进程被手动停止")
         os._exit(0)
-    elif request.type == "run":
+    elif body['type'] == "run":
         pass
     else:
         return {"message": "Invalid request"}
@@ -94,7 +102,7 @@ async def invoke_api(request: InvokeRequest):
         message = f"⚠️ 启动失败\n开始时间：{THIS_UPDATE_TIME}\n当前时间：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n错误信息：脚本正在执行中，稍后再试"
         sendToFeishu(message)
         return {"message": "脚本正在执行中，请稍后再试"}
-
+    
     print("🚀 脚本开始执行")
     LOCK  = True
 
