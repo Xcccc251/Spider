@@ -124,7 +124,7 @@ def fetch_single_did(browser):
     """单个获取任务"""
     try:
         browser.clear_cache()
-        browser.get("https://www.kuaishou.com/?isHome=1")
+        browser.get("https://m.kuaishou.com/")
         time.sleep(5)
         cookies = browser.cookies()
         for data in cookies:
@@ -137,10 +137,10 @@ def fetch_single_did(browser):
 def concurrent_get_dids():
     """并发获取多个did"""
     results = []
-    with ThreadPoolExecutor(max_workers=4) as executor:
+    with ThreadPoolExecutor(max_workers=9) as executor:
         futures = []    
 
-        for i in range(4):
+        for i in range(9):
             browser = init_browser()  # 每个任务独立实例
             futures.append(executor.submit(fetch_single_did, browser))
             # futures.append(executor.submit(get_new_did))
@@ -195,7 +195,6 @@ def get_random_did():
         did = random.choice(available_dids)
         return did
 
-
 def get_new_did():
     co = ChromiumOptions()
     co.headless()
@@ -218,5 +217,6 @@ def get_new_did():
     page.quit()
     for data in cookies:
         if data['name'] == 'did':
+            print(f"did : {data['value']}")
             return data['value']
     return ""

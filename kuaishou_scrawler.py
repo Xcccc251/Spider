@@ -13,7 +13,7 @@ from requests.exceptions import ProxyError, Timeout, SSLError
 import feishu_api
 from feishu_api import get_keyword_list_by_range_kuaishou
 from kuaishou_did import add_did_to_cd, get_dids, get_new_did, get_random_did
-from start import THIS_UPDATE_TIME, get_random_proxy, logger, config, get_random_proxy_ks
+from start import THIS_UPDATE_TIME, logger, config, get_random_proxy_ks
 from trino_client import get_creators_by_dt_kuaishou, get_tags_by_id_and_media, insert_kuaishou_user_detail, insert_kuaishou_video_details, insert_success_log_by_media, update_tags_by_id_and_media
 
 
@@ -59,8 +59,8 @@ def get_top100_posts_by_keyword(keyword):
                     'clientid': '3',
                     'kpn': 'KUAISHOU_VISION',
                 }
-                cookies["did"] = get_random_did()
-                 
+                did = get_random_did()
+                cookies["did"] = did
 
                 response = requests.post(url, json=json, proxies=proxies, cookies=cookies, headers=headers, timeout=4)
                 logger.info(f"Response status code: {response.status_code}")
@@ -72,7 +72,6 @@ def get_top100_posts_by_keyword(keyword):
                     }
                     post_list.append(cur_post)
                 print(len(post_list))
-                add_did_to_cd(cookies["did"])
                 break
             except  (ProxyError, ConnectionError, Timeout, SSLError) as e:
                 logger.warning(f"Proxy connection failed ({type(e).__name__})")
@@ -81,7 +80,6 @@ def get_top100_posts_by_keyword(keyword):
                 logger.error(f"Unexpected error: {str(e)}", exc_info=True)
                 print(response.json())
                 retries += 1
-                add_did_to_cd(cookies['did'])
         cursor += 1
 
     return post_list
@@ -106,7 +104,7 @@ def get_posts_by_kuaishou_id(kuaishou_id):
     p = 1
     pcursor = ""
     bad_times = 0
-    while len(post_list) < 500 and p < 50:
+    while len(post_list) < 500 and p < 26:
         p += 1
         print(f"time:{p}")
         retries = 0
@@ -119,7 +117,85 @@ def get_posts_by_kuaishou_id(kuaishou_id):
                 url = "https://www.kuaishou.com/graphql"
                 json = {
                     "operationName": "visionProfilePhotoList",
-                    "query": "fragment photoContent on PhotoEntity {\n  __typename\n  id\n  duration\n  caption\n  originCaption\n  likeCount\n  viewCount\n  commentCount\n  realLikeCount\n  coverUrl\n  photoUrl\n  photoH265Url\n  manifest\n  manifestH265\n  videoResource\n  coverUrls {\n    url\n    __typename\n  }\n  timestamp\n  expTag\n  animatedCoverUrl\n  distance\n  videoRatio\n  liked\n  stereoType\n  profileUserTopPhoto\n  musicBlocked\n  riskTagContent\n  riskTagUrl\n}\n\nfragment recoPhotoFragment on recoPhotoEntity {\n  __typename\n  id\n  duration\n  caption\n  originCaption\n  likeCount\n  viewCount\n  commentCount\n  realLikeCount\n  coverUrl\n  photoUrl\n  photoH265Url\n  manifest\n  manifestH265\n  videoResource\n  coverUrls {\n    url\n    __typename\n  }\n  timestamp\n  expTag\n  animatedCoverUrl\n  distance\n  videoRatio\n  liked\n  stereoType\n  profileUserTopPhoto\n  musicBlocked\n  riskTagContent\n  riskTagUrl\n}\n\nfragment feedContentWithLiveInfo on Feed {\n  type\n  author {\n    id\n    name\n    headerUrl\n    following\n    livingInfo\n    headerUrls {\n      url\n      __typename\n    }\n    __typename\n  }\n  photo {\n    ...photoContent\n    ...recoPhotoFragment\n    __typename\n  }\n  canAddComment\n  llsid\n  status\n  currentPcursor\n  tags {\n    type\n    name\n    __typename\n  }\n  __typename\n}\n\nquery visionProfilePhotoList($pcursor: String, $userId: String, $page: String, $webPageArea: String) {\n  visionProfilePhotoList(pcursor: $pcursor, userId: $userId, page: $page, webPageArea: $webPageArea) {\n    result\n    llsid\n    webPageArea\n    feeds {\n      ...feedContentWithLiveInfo\n      __typename\n    }\n    hostName\n    pcursor\n    __typename\n  }\n}\n",
+                    "query": """
+                fragment photoContent on PhotoEntity {
+  __typename
+  id
+  duration
+  caption
+  originCaption
+  likeCount
+  viewCount
+  commentCount
+  realLikeCount
+  coverUrl
+  photoUrl
+  photoH265Url
+  manifest
+  manifestH265
+  videoResource
+  coverUrls {
+    url
+    __typename
+  }
+  timestamp
+  expTag
+  animatedCoverUrl
+  distance
+  videoRatio
+  stereoType
+  profileUserTopPhoto
+  musicBlocked
+  riskTagContent
+  riskTagUrl
+}
+
+fragment feedContentWithLiveInfo on Feed {
+  type
+  author {
+    id
+    name
+    headerUrl
+    following
+    livingInfo
+    headerUrls {
+      url
+      __typename
+    }
+    __typename
+  }
+  photo {
+    ...photoContent
+    __typename
+  }
+  canAddComment
+  llsid
+  status
+  currentPcursor
+  tags {
+    type
+    name
+    __typename
+  }
+  __typename
+}
+
+query visionProfilePhotoList($pcursor: String, $userId: String, $page: String, $webPageArea: String) {
+  visionProfilePhotoList(pcursor: $pcursor, userId: $userId, page: $page, webPageArea: $webPageArea) {
+    result
+    llsid
+    webPageArea
+    feeds {
+      ...feedContentWithLiveInfo
+      __typename
+    }
+    hostName
+    pcursor
+    __typename
+  }
+}
+                """,
+                    # "query": "fragment photoContent on PhotoEntity {\n  __typename\n  id\n  duration\n  caption\n  originCaption\n  likeCount\n  viewCount\n  commentCount\n  realLikeCount\n  coverUrl\n  photoUrl\n  photoH265Url\n  manifest\n  manifestH265\n  videoResource\n  coverUrls {\n    url\n    __typename\n  }\n  timestamp\n  expTag\n  animatedCoverUrl\n  distance\n  videoRatio\n  liked\n  stereoType\n  profileUserTopPhoto\n  musicBlocked\n  riskTagContent\n  riskTagUrl\n}\n\nfragment recoPhotoFragment on recoPhotoEntity {\n  __typename\n  id\n  duration\n  caption\n  originCaption\n  likeCount\n  viewCount\n  commentCount\n  realLikeCount\n  coverUrl\n  photoUrl\n  photoH265Url\n  manifest\n  manifestH265\n  videoResource\n  coverUrls {\n    url\n    __typename\n  }\n  timestamp\n  expTag\n  animatedCoverUrl\n  distance\n  videoRatio\n  liked\n  stereoType\n  profileUserTopPhoto\n  musicBlocked\n  riskTagContent\n  riskTagUrl\n}\n\nfragment feedContentWithLiveInfo on Feed {\n  type\n  author {\n    id\n    name\n    headerUrl\n    following\n    livingInfo\n    headerUrls {\n      url\n      __typename\n    }\n    __typename\n  }\n  photo {\n    ...photoContent\n    ...recoPhotoFragment\n    __typename\n  }\n  canAddComment\n  llsid\n  status\n  currentPcursor\n  tags {\n    type\n    name\n    __typename\n  }\n  __typename\n}\n\nquery visionProfilePhotoList($pcursor: String, $userId: String, $page: String, $webPageArea: String) {\n  visionProfilePhotoList(pcursor: $pcursor, userId: $userId, page: $page, webPageArea: $webPageArea) {\n    result\n    llsid\n    webPageArea\n    feeds {\n      ...feedContentWithLiveInfo\n      __typename\n    }\n    hostName\n    pcursor\n    __typename\n  }\n}\n",
                     "variables": {
                         "userId": kuaishou_id,
                         "page": "profile",
@@ -127,7 +203,7 @@ def get_posts_by_kuaishou_id(kuaishou_id):
                     }
                 }
                 headers = {
-                    "User-Agent": "Mozilla/5.0 (Linux; Android 6.0; Nexus 5 Build/MRA58N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Mobile Safari/537.36 Edg/134.0.0.0",
+                    "User-Agent":  "Mozilla/5.0 (Linux; Android 13; SM-G981B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/116.0.0.0 Mobile Safari/537.36",
                     "Origin": "https://www.kuaishou.com",
                     "Referer": f"https://www.kuaishou.com/profile/{kuaishou_id}",
                 }
@@ -136,10 +212,11 @@ def get_posts_by_kuaishou_id(kuaishou_id):
                     'kpf': 'PC_WEB',
                     'clientid': '3',
                     'kpn': 'KUAISHOU_VISION',
-                    'kwpsecproductname': 'PCLive',
-                    'kwfv1': 'PnGU+9+Y8008S+nH0U+0mjPf8fP08f+98f+nLlwnrIP9P9G98YPf8jPBQSweS0+nr9G0mD8B+fP/L98/qlPe4f8ecM8ecA+/pYPn+0G9Hl+9P7P/8jw/zDwBcEwnGMwePA8/SS8/8jw/ql+fLEPeGhw/r9+ApDP0SfPnHhGnbYPnG=',
-                    '_bl_uid': '8tm4OaUgu08wn5gaFkXtq3hlqbdn',
-                    'ktrace-context': '1|MS43NjQ1ODM2OTgyODY2OTgyLjIyMTcyNDgzLjE3NDc3MjM0ODY3ODkuMTQ3MjI4OQ==|MS43NjQ1ODM2OTgyODY2OTgyLjUzNzczMTM2LjE3NDc3MjM0ODY3ODkuMTQ3MjI5MA==|0|graphql-server|webservice|false|NA'
+                    # 'didv': '1746698858104',
+                    # 'kwpsecproductname': 'PCLive',
+                    # 'kwfv1': 'PnGU+9+Y8008S+nH0U+0mjPf8fP08f+98f+nLlwnrIP9P9G98YPf8jPBQSweS0+nr9G0mD8B+fP/L98/qlPe4f8ecM8ecA+/pYPn+0G9Hl+9P7P/8jw/zDwBcEwnGMwePA8/SS8/8jw/ql+fLEPeGhw/r9+ApDP0SfPnHhGnbYPnG=',
+                    # '_bl_uid': '8tm4OaUgu08wn5gaFkXtq3hlqbdn',
+                    # 'ktrace-context': '1|MS43NjQ1ODM2OTgyODY2OTgyLjIyMTcyNDgzLjE3NDc3MjM0ODY3ODkuMTQ3MjI4OQ==|MS43NjQ1ODM2OTgyODY2OTgyLjUzNzczMTM2LjE3NDc3MjM0ODY3ODkuMTQ3MjI5MA==|0|graphql-server|webservice|false|NA'
                 }
                 
                 cookies['did'] = did
@@ -148,13 +225,9 @@ def get_posts_by_kuaishou_id(kuaishou_id):
                 # print(response.json())
                 logger.info(f"Response status code: {response.status_code}")
                 if len(response.json()["data"]["visionProfilePhotoList"]["feeds"]) == 0:
-                    bad_times += 1 
-                    if bad_times >= 5:
-                        did = get_new_did_v2()
-                        bad_times  = 0
+                    did = get_new_did_v2()
                     retries += 1
-                    time.sleep(2)
-                    # add_did_to_cd(cookies['did'])
+                    print(response.json())
                     continue
                 for post in response.json()["data"]["visionProfilePhotoList"]["feeds"]:
                     tags = []
@@ -184,8 +257,7 @@ def get_posts_by_kuaishou_id(kuaishou_id):
                 if pcursor == "no_more":
                     logger.info("没有更多作品了")
                     return post_list
-                # add_did_to_cd(cookies['did'])
-                time.sleep(2)
+                time.sleep(3)
                 bad_times = 0
                 break
             except  (ProxyError, ConnectionError, Timeout, SSLError) as e:
@@ -194,11 +266,9 @@ def get_posts_by_kuaishou_id(kuaishou_id):
             except Exception as e:
                 logger.error(f"Unexpected error: {str(e)}", exc_info=True)
                 bad_times += 1 
-                if bad_times >= 5:
-                    did = get_new_did_v2()
+                if bad_times >= 3:
+                    did = get_random_did()
                     bad_times = 0
-                print(response.json())
-                # add_did_to_cd(cookies['did'])
                 retries += 1
                 time.sleep(1)
         
@@ -216,41 +286,9 @@ def get_posts_by_kuaishou_id_v2():
             url = "https://www.kuaishou.com/graphql"
             json = {
                 "operationName": "visionProfilePhotoList",
+                # "query": "fragment photoContent on PhotoEntity {\n  __typename\n  id\n  duration\n  caption\n  originCaption\n  likeCount\n  viewCount\n  commentCount\n  realLikeCount\n  coverUrl\n  photoUrl\n  photoH265Url\n  manifest\n  manifestH265\n  videoResource\n  coverUrls {\n    url\n    __typename\n  }\n  timestamp\n  expTag\n  animatedCoverUrl\n  distance\n  videoRatio\n  liked\n  stereoType\n  profileUserTopPhoto\n  musicBlocked\n  riskTagContent\n  riskTagUrl\n}\n\nfragment recoPhotoFragment on recoPhotoEntity {\n  __typename\n  id\n  duration\n  caption\n  originCaption\n  likeCount\n  viewCount\n  commentCount\n  realLikeCount\n  coverUrl\n  photoUrl\n  photoH265Url\n  manifest\n  manifestH265\n  videoResource\n  coverUrls {\n    url\n    __typename\n  }\n  timestamp\n  expTag\n  animatedCoverUrl\n  distance\n  videoRatio\n  liked\n  stereoType\n  profileUserTopPhoto\n  musicBlocked\n  riskTagContent\n  riskTagUrl\n}\n\nfragment feedContentWithLiveInfo on Feed {\n  type\n  author {\n    id\n    name\n    headerUrl\n    following\n    livingInfo\n    headerUrls {\n      url\n      __typename\n    }\n    __typename\n  }\n  photo {\n    ...photoContent\n    ...recoPhotoFragment\n    __typename\n  }\n  canAddComment\n  llsid\n  status\n  currentPcursor\n  tags {\n    type\n    name\n    __typename\n  }\n  __typename\n}\n\nquery visionProfilePhotoList($pcursor: String, $userId: String, $page: String, $webPageArea: String) {\n  visionProfilePhotoList(pcursor: $pcursor, userId: $userId, page: $page, webPageArea: $webPageArea) {\n    result\n    llsid\n    webPageArea\n    feeds {\n      ...feedContentWithLiveInfo\n      __typename\n    }\n    hostName\n    pcursor\n    __typename\n  }\n}\n",
                 "query": """
                 fragment photoContent on PhotoEntity {
-  __typename
-  id
-  duration
-  caption
-  originCaption
-  likeCount
-  viewCount
-  commentCount
-  realLikeCount
-  coverUrl
-  photoUrl
-  photoH265Url
-  manifest
-  manifestH265
-  videoResource
-  coverUrls {
-    url
-    __typename
-  }
-  timestamp
-  expTag
-  animatedCoverUrl
-  distance
-  videoRatio
-  liked
-  stereoType
-  profileUserTopPhoto
-  musicBlocked
-  riskTagContent
-  riskTagUrl
-}
-
-fragment recoPhotoFragment on recoPhotoEntity {
   __typename
   id
   duration
@@ -299,7 +337,6 @@ fragment feedContentWithLiveInfo on Feed {
   }
   photo {
     ...photoContent
-    ...recoPhotoFragment
     __typename
   }
   canAddComment
@@ -330,7 +367,7 @@ query visionProfilePhotoList($pcursor: String, $userId: String, $page: String, $
 }
                 """,
                 "variables": {
-                    "userId": "3x6jhnh2wnr3n32",
+                    "userId": "3x5n4bkhgdyh7b2",
                     "page": "profile",
                     "pcursor": "0"
                 }
@@ -338,7 +375,7 @@ query visionProfilePhotoList($pcursor: String, $userId: String, $page: String, $
             headers = {
                 "User-Agent": "Mozilla/5.0 (Linux; Android 13; SM-G981B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/116.0.0.0 Mobile Safari/537.36",
                 "Origin": "https://www.kuaishou.com",
-                "Referer": f"https://www.kuaishou.com/profile/3x6jhnh2wnr3n32",
+                "Referer": f"https://www.kuaishou.com/profile/3x5n4bkhgdyh7b2",
             }
 
             cookies = {
@@ -347,7 +384,7 @@ query visionProfilePhotoList($pcursor: String, $userId: String, $page: String, $
                 'kpn': 'KUAISHOU_VISION',
             }
                 
-            cookies['did'] = "web_745c93a209a345f4c085e4db4ecdb52b"
+            cookies['did'] = "web_781073416f7867bf0e94aa639ec26986"
             response = requests.post(url, json=json, proxies=proxies, cookies=cookies, headers=headers, timeout=4)
             print(response.json()["data"]["visionProfilePhotoList"]["feeds"][0]["photo"])
             logger.info(f"Response status code: {response.status_code}")
@@ -434,11 +471,11 @@ def get_user_info_by_kuaishou_id(kuaishou_id):
                 'clientid': '3',
                 'kpn': 'KUAISHOU_VISION',
             }
-            cookies["did"] = get_random_did()
+            did = get_random_did()
+            cookies["did"] = did
 
             response = requests.post(url, json=json, proxies=proxies, cookies=cookies, headers=headers, timeout=4)
             logger.info(f"Response status code: {response.status_code}")
-            # print(response.json())
             user_id = response.json()["data"]["visionProfile"]["userProfile"]["profile"]["user_id"]
             user_info = {
                 "user_id": user_id,
@@ -451,7 +488,7 @@ def get_user_info_by_kuaishou_id(kuaishou_id):
                 "signature": response.json()["data"]["visionProfile"]["userProfile"]["profile"]["user_text"],
 
             }
-            add_did_to_cd(cookies['did'])
+            # add_did_to_cd(cookies['did'])
             print(user_info)
             return user_info
         except  (ProxyError, ConnectionError, Timeout, SSLError) as e:
@@ -461,7 +498,7 @@ def get_user_info_by_kuaishou_id(kuaishou_id):
         except Exception as e:
             logger.error(f"Unexpected error: {str(e)}", exc_info=True)
             retries += 1
-            add_did_to_cd(cookies['did'])
+            # add_did_to_cd(cookies['did'])
             time.sleep(1)
     return {}
 
@@ -496,8 +533,33 @@ def update_did():
     logger.info("Kuaishou爬虫did更新线程启动")
     while not STOP_THREAD:
         time.sleep(UPDATE_DID_TIME)
-        get_dids()
+        with GET_DID_LOCK:
+            get_dids()
     logger.info("DID update thread stopped")
+
+DID_LIST = []
+DID_LIST_LOCK = threading.Lock()
+def update_did_v2():
+    global DID_LIST
+    logger.info("Kuaishou爬虫did更新线程启动")
+    while not STOP_THREAD:
+        time.sleep(2)
+        did = get_new_did_v2()
+        logger.info(f"获取DID: {did}")
+        with DID_LIST_LOCK:
+            DID_LIST.append(did)
+    # 创建定时任务，在一段时间后从cdlist中移除
+    def remove_did():
+        time.sleep(180)
+        with DID_LIST_LOCK:
+            if did in DID_LIST:
+                DID_LIST.remove(did)
+                logger.info(f"did: {did} 已经移除")
+
+    # 启动后台线程处理黑名单超时
+    threading.Thread(target=remove_did, daemon=True).start()
+        
+
 
 def thread_update():
     get_dids()
@@ -508,13 +570,17 @@ def thread_update():
     thread_insert_to_trino_thread = threading.Thread(target=thread_insert_to_trino, daemon=True)
     thread_insert_to_trino_thread.start()
 
+    feishu_token_update_thread = threading.Thread(target=update_feishu_token, daemon=True)
+    feishu_token_update_thread.start()
+
+
 
 
 
 def is_valid_did(did):
     retries = 0
     while retries < 3:
-        proxy = get_random_proxy()
+        proxy = get_random_proxy_ks()
         logger.info(f"Using proxy: {proxy}")
         try:
             proxy_url = f"http://{proxy['ip']}:{proxy['port']}"
@@ -544,10 +610,10 @@ def is_valid_did(did):
             logger.info(f"Response status code: {response.status_code}")
             if response.json()["data"]["visionSearchPhoto"]:
                 if len(response.json()["data"]["visionSearchPhoto"]["feeds"]) == 0:
-                    logger.info(f"did:{did} 无效")
+                    logger.info(f"did: {did} 无效")
                     retries += 1
                     continue
-                logger.info(f"did:{did} 有效")
+                logger.info(f"did: {did} 有效")
                 time.sleep(2)
                 return True
 
@@ -557,6 +623,7 @@ def is_valid_did(did):
             time.sleep(1)  # 失败后等待1秒再重试
         except Exception as e:
             logger.error(f"Unexpected error: {type(e).__name__}", exc_info=True)
+            print(response.json())
             logger.error(f"did测试失败，正在重试......")
             retries += 1
             time.sleep(1)
@@ -568,7 +635,7 @@ def is_valid_did(did):
 def get_captcha_url(did):
     retries = 0
     while retries < 3:
-        proxy = get_random_proxy()
+        proxy = get_random_proxy_ks()
         logger.info(f"Using proxy: {proxy}")
         try:
             proxy_url = f"http://{proxy['ip']}:{proxy['port']}"
@@ -636,7 +703,7 @@ def get_captcha_config(did):
 
     retries = 0
     while retries < 3:
-        proxy = get_random_proxy()
+        proxy = get_random_proxy_ks()
         logger.info(f"Using proxy: {proxy}")
         try:
             proxy_url = f"http://{proxy['ip']}:{proxy['port']}"
@@ -665,7 +732,7 @@ def get_captcha_config(did):
 def slide_did(verifyParam):
     retries = 0
     while retries < 3:
-        proxy = get_random_proxy()
+        proxy = get_random_proxy_ks()
         logger.info(f"Using proxy: {proxy}")
         try:
             proxy_url = f"http://{proxy['ip']}:{proxy['port']}"
@@ -788,25 +855,22 @@ def task_keyword_list_kuaishou_full_update():
                 author['index'] = index
                 index = index + 1
 
-            for author in need_author_list:
-                kuaishou_id = author["kuaishou_id"]
-
-                with ThreadPoolExecutor(max_workers=8) as executor:
-                    futures = [executor.submit(task_author, author,len(need_author_list),keyword) for author in need_author_list]
+            with ThreadPoolExecutor(max_workers=6) as executor:
+                futures = [executor.submit(task_author, author,len(need_author_list),keyword) for author in need_author_list]
                 
                 start_time = time.time()
                 timeout = 20 * 60
 
-                while DETAIL_DATA != [] or INSERT_LOCK.locked():
-                    current_time = time.time()
-                    elapsed_time = current_time - start_time
+            while DETAIL_DATA != [] or INSERT_LOCK.locked():
+                current_time = time.time()
+                elapsed_time = current_time - start_time
                     
-                    # 检查是否超时
-                    if elapsed_time > timeout:
-                        logger.warning(f"等待数据库上传超过20分钟，强制结束等待")
-                        break
-                    logger.info(f"关键词'{keyword}'的{len(need_author_list)}个作者查询完毕，正在上传数据库......")
-                    time.sleep(5)
+                # 检查是否超时
+                if elapsed_time > timeout:
+                    logger.warning(f"等待数据库上传超过20分钟，强制结束等待")
+                    break
+                logger.info(f"关键词'{keyword}'的{len(need_author_list)}个作者查询完毕，正在上传数据库......")
+                time.sleep(5)
                 
                 # logger.info(f"正在查询{author['index']}/{len(need_author_list)}......")
                 # THIS_UPDATE_CREATOR_NUM_KS += 1
@@ -840,9 +904,6 @@ def task_keyword_list_kuaishou_full_update():
                 # logger.info(f"第{author['index']}个作者 正在上传视频详细......")
                 # insert_kuaishou_video_details(video_details, user_detail)
                 # logger.info(f"第{author['index']}个作者 上传完成")
-
-
-
             logger.info(f"Keyword : {keyword} Done.")
             feishu_api.update_time_by_rowId(access_token, app_token, sheet_keyword_list_kuaishou, row["row_id"], THIS_UPDATE_TIME)
         start = end + 1
@@ -978,13 +1039,11 @@ def is_valid_user(kuaishou_id):
 GET_DID_LOCK = threading.Lock()
 def get_new_did_v2():
     with GET_DID_LOCK:
+        time.sleep(2)
         did = get_new_did()    
     is_valid_did(did)
     return did
         
-
-
-
 def task_kuaishou(now):
     global STOP_THREAD
     try:
@@ -999,4 +1058,12 @@ def task_kuaishou(now):
         STOP_THREAD = True
 
 if __name__ == "__main__":
+    # get_dids()
     task_kuaishou(time.perf_counter())
+    # get_new_did_v2()
+    # get_top100_authors_by_keyword("无畏")
+    # get_posts_by_kuaishou_id_v2()
+
+    # get_posts_by_kuaishou_id("3xny34k4qqubpgu")
+
+    # get_user_info_by_kuaishou_id("3xny34k4qqubpgu")
