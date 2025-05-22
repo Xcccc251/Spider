@@ -4,6 +4,7 @@ import time
 from contextlib import asynccontextmanager
 from datetime import datetime
 from fastapi import FastAPI, APIRouter
+from pydantic import BaseModel
 from bilibili_scrawler import task_bilibili
 from douyin_scrawler import task_douyin
 from feishu_api import sendToFeishu
@@ -74,8 +75,20 @@ async def kuaishou_script(now):
     sendToFeishu(message)
 
 
+class InvokeRequest(BaseModel):
+    type : str 
+    
 @router.post("/invoke")
-async def invoke_api():
+async def invoke_api(request: InvokeRequest):
+    if request.type == "exit":
+        sendToFeishu("✅ 进程被手动停止")
+        os._exit(0)
+    elif request.type == "run":
+        pass
+    else:
+        return {"message": "Invalid request"}
+
+
     global LOCK
     if LOCK:
         message = f"⚠️ 启动失败\n开始时间：{THIS_UPDATE_TIME}\n当前时间：{datetime.now().strftime('%Y-%m-%d %H:%M:%S')}\n错误信息：脚本正在执行中，稍后再试"
@@ -92,13 +105,6 @@ async def invoke_api():
     now = time.perf_counter()
     await kuaishou_script(now)
     LOCK = False
-
-
-@router.get("/stop")
-async def stop():
-    sendToFeishu("🛑 进程被手动停止")
-    os._exit(0)
-
 
 @router.get("/health")
 def health():
