@@ -240,9 +240,9 @@ def get_video_tag_names_by_bvid(bvid):
 
 def get_top100_videos_by_keyword_order(keyword,order):
     videos = []
-    for page in range(1,6):
+    for page in range(1,3):
         videos.extend(get_videos_by_keyword_page_order(keyword,page,order))
-
+    print(len(videos))
     return videos
 
 def get_videos_by_keyword_page_order(keyword,page,order):
@@ -260,7 +260,7 @@ def get_videos_by_keyword_page_order(keyword,page,order):
                 'Referer': "https://www.bilibili.com",
             }
 
-            params = {'search_type': "video", 'keyword': keyword, 'page': page, 'order': order}
+            params = {'search_type': "video", 'keyword': keyword, 'page': page, 'page_size': 50, 'order': order}
             img_key, sub_key = getWbiKeys()
             signed_params = encWbi(params, img_key, sub_key)
 
