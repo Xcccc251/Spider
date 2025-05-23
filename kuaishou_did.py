@@ -214,8 +214,8 @@ def get_new_did():
     time.sleep(3)
 
     cookies = page.cookies()
-    # page.close()
-    # page.quit()
+    page.close()
+    page.quit()
     for data in cookies:
         if data['name'] == 'did':
             print(f"did : {data['value']}")
