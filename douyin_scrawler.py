@@ -944,8 +944,8 @@ def update_oss_manager():
         if STOP_THREAD:
             break
         try:
-            token = get_token()
             with oss_lock:
+                token = get_token()
                 oss_manager = OSSManager(token)
             logger.info("OSS manager updated")
         except Exception as e:

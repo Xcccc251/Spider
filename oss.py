@@ -53,22 +53,27 @@ class OSSManager:
 
 
 def get_token():
-    headers ={
-        "Content-Type": "application/json",
-        "oma-user": "spider",
-    }
-    json = {
-        "role": "acs:ram::1493683880260647:role/ad-web-scraper",
-        "expiretime": "3600",
-    }
-    response = requests.get("https://ad-yunwei-tools.lilith.com/get-sts-token", headers=headers,json=json,timeout=5)
-    if response.status_code == 200:
-        logger.info("oss获取token成功")
-        logger.info(f"token:{response.json()}")
-    else:
-        logger.error(f"oss获取token失败,状态码:{response.status_code}")
-        logger.error(f"响应内容:{response.json()}")
-    return response.json()
+    retries = 0
+    while retries < 3:
+        try:
+            headers ={
+                "Content-Type": "application/json",
+                "oma-user": "spider",
+            }
+            json = {
+                "role": "acs:ram::1493683880260647:role/ad-web-scraper",
+                "expiretime": "3600",
+            }
+            response = requests.get("https://ad-yunwei-tools.lilith.com/get-sts-token", headers=headers,json=json,timeout=5)
+            if response.status_code == 200:
+                logger.info("oss获取token成功")
+                logger.info(f"token:{response.json()}")
+            else:
+                logger.error(f"oss获取token失败,状态码:{response.status_code}")
+                logger.error(f"响应内容:{response.json()}")
+            return response.json()
+        except Exception as e:
+            retries += 1
 
 def upload_user_response(date,request_id,mid,response):
     token = get_token()
