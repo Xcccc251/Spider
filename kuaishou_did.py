@@ -110,8 +110,8 @@ def init_browser():
     """初始化独立浏览器配置"""
     co = ChromiumOptions().auto_port()
     co.headless()
-    co.set_argument('--disable-gpu')
     co.set_argument('--no-sandbox')  # 无沙盒模式
+    co.set_argument('--disable-gpu')
     co.set_argument('--headless=new')  # 无界面系统添加
     co.set_argument("--disable-blink-features=AutomationControlled")
     co.set_user_agent(
@@ -124,7 +124,7 @@ def fetch_single_did(browser):
     """单个获取任务"""
     try:
         browser.clear_cache()
-        browser.get("https://m.kuaishou.com/")
+        browser.get("https://www.kuaishou.com/?isHome=1")
         time.sleep(5)
         cookies = browser.cookies()
         for data in cookies:
@@ -133,14 +133,15 @@ def fetch_single_did(browser):
         return None
     finally:
         browser.close()  # 关闭当前实例
+        # browser.quit()
 
 def concurrent_get_dids():
     """并发获取多个did"""
     results = []
-    with ThreadPoolExecutor(max_workers=9) as executor:
+    with ThreadPoolExecutor(max_workers=5) as executor:
         futures = []    
 
-        for i in range(9):
+        for i in range(5):
             browser = init_browser()  # 每个任务独立实例
             futures.append(executor.submit(fetch_single_did, browser))
             # futures.append(executor.submit(get_new_did))
@@ -196,7 +197,7 @@ def get_random_did():
         return did
 
 def get_new_did():
-    co = ChromiumOptions()
+    co = ChromiumOptions().auto_port()
     co.headless()
     co.set_argument('--no-sandbox')  # 无沙盒模式
     co.set_argument('--disable-gpu')
@@ -210,11 +211,11 @@ def get_new_did():
     page = ChromiumPage(addr_or_opts=co)
     page.clear_cache()
     page.get("https://m.kuaishou.com/")
-    time.sleep(5)
+    time.sleep(3)
 
     cookies = page.cookies()
-    page.close()
-    page.quit()
+    # page.close()
+    # page.quit()
     for data in cookies:
         if data['name'] == 'did':
             print(f"did : {data['value']}")

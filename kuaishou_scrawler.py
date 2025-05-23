@@ -31,7 +31,7 @@ def get_top100_authors_by_keyword(keyword):
 
 def get_top100_posts_by_keyword(keyword):
     post_list = []
-    cursor = 0
+    pcursor = 0
     while len(post_list) < 20:
         retries = 0
         while retries < 3:
@@ -47,9 +47,12 @@ def get_top100_posts_by_keyword(keyword):
                     "variables": {
                         "keyword": keyword,
                         "page": "search",
-                        "pcursor": f"{cursor}",
+                        "pcursor": f"{pcursor}",
                     }
                 }
+                # if pcursor == 0:
+                #     json["variables"]["pcursor"] = ""
+                
                 headers = {
                     "User-Agent": "Mozilla/5.0 (Linux; Android 13; SM-G981B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/116.0.0.0 Mobile Safari/537.36",
                 }
@@ -58,11 +61,20 @@ def get_top100_posts_by_keyword(keyword):
                     'kpf': 'PC_WEB',
                     'clientid': '3',
                     'kpn': 'KUAISHOU_VISION',
+                    # 'didv': '1746698858104',
+                    # 'kwpsecproductname': 'PCLive',
+                    # 'kwfv1': 'PnGU+9+Y8008S+nH0U+0mjPf8fP08f+98f+nLlwnrIP9P9G98YPf8jPBQSweS0+nr9G0mD8B+fP/L98/qlPe4f8ecM8ecA+/pYPn+0G9Hl+9P7P/8jw/zDwBcEwnGMwePA8/SS8/8jw/ql+fLEPeGhw/r9+ApDP0SfPnHhGnbYPnG=',
+                    # '_bl_uid': '8tm4OaUgu08wn5gaFkXtq3hlqbdn',
+                    # 'userId': '3707378086',
+                    # 'kuaishou.server.webday7_st': 'ChprdWFpc2hvdS5zZXJ2ZXIud2ViZGF5Ny5zdBKwAYWmakoUtiSlBqIphWvcshKYL6zX9aEmSoAVGTI6aRasO-HAulX92Ttb8RLK2e2fbdYpmsbZr74QIo46f9jCN_7Roc-sXEZewDGpJwz5jJ3Ze5r4flI9IsxZ7_0Uscil_-NliniZ3sgShBJvbisMEMy1u2_w4RepGpqekOruEf2_844YPeDvATVStLPQtN-YsBJ1DP4KKkUrddVOhpCh5JwFBnoxBrvNHZg8HtZLXenNGhJMg8a21uCwhwxScQ4lMeUhFTYiIOH1Og-cdwQQUX-niTQWWmh8KYEd-hUqXpu_eOicNw8',
+                    # 'kuaishou.server.webday7_ph': '326f66847d37cec00a33a5eba0285899aee2',
+                    # 'ktrace-context': '1|MS43NjQ1ODM2OTgyODY2OTgyLjgxMjIyMzQ0LjE3NDc5NjgyMjcxMzIuODE0MTMx|MS43NjQ1ODM2OTgyODY2OTgyLjY2Nzc0OTI2LjE3NDc5NjgyMjcxMzIuODE0MTMy|0|graphql-server|webservice|false|NA',
+
                 }
                 did = get_random_did()
                 cookies["did"] = did
 
-                response = requests.post(url, json=json, proxies=proxies, cookies=cookies, headers=headers, timeout=4)
+                response = requests.post(url, json=json, proxies=proxies, cookies=cookies,  headers=headers, timeout=4)
                 logger.info(f"Response status code: {response.status_code}")
                 for post in response.json()["data"]["visionSearchPhoto"]["feeds"]:
                     cur_post = {
@@ -72,6 +84,8 @@ def get_top100_posts_by_keyword(keyword):
                     }
                     post_list.append(cur_post)
                 print(len(post_list))
+                pcursor += 1
+                time.sleep(2)
                 break
             except  (ProxyError, ConnectionError, Timeout, SSLError) as e:
                 logger.warning(f"Proxy connection failed ({type(e).__name__})")
@@ -80,7 +94,7 @@ def get_top100_posts_by_keyword(keyword):
                 logger.error(f"Unexpected error: {str(e)}", exc_info=True)
                 print(response.json())
                 retries += 1
-        cursor += 1
+                time.sleep(3)
 
     return post_list
 
@@ -100,6 +114,7 @@ def ms_timestamp_to_datetime(timestamp_ms: int) -> str:
 
 def get_posts_by_kuaishou_id(kuaishou_id):
     did = get_new_did_v2()
+    # did = get_random_did()
     post_list = []
     p = 1
     pcursor = ""
@@ -216,18 +231,28 @@ query visionProfilePhotoList($pcursor: String, $userId: String, $page: String, $
                     # 'kwpsecproductname': 'PCLive',
                     # 'kwfv1': 'PnGU+9+Y8008S+nH0U+0mjPf8fP08f+98f+nLlwnrIP9P9G98YPf8jPBQSweS0+nr9G0mD8B+fP/L98/qlPe4f8ecM8ecA+/pYPn+0G9Hl+9P7P/8jw/zDwBcEwnGMwePA8/SS8/8jw/ql+fLEPeGhw/r9+ApDP0SfPnHhGnbYPnG=',
                     # '_bl_uid': '8tm4OaUgu08wn5gaFkXtq3hlqbdn',
-                    # 'ktrace-context': '1|MS43NjQ1ODM2OTgyODY2OTgyLjIyMTcyNDgzLjE3NDc3MjM0ODY3ODkuMTQ3MjI4OQ==|MS43NjQ1ODM2OTgyODY2OTgyLjUzNzczMTM2LjE3NDc3MjM0ODY3ODkuMTQ3MjI5MA==|0|graphql-server|webservice|false|NA'
+                    # 'userId': '3707378086',
+                    # 'kuaishou.server.webday7_st': 'ChprdWFpc2hvdS5zZXJ2ZXIud2ViZGF5Ny5zdBKwAYWmakoUtiSlBqIphWvcshKYL6zX9aEmSoAVGTI6aRasO-HAulX92Ttb8RLK2e2fbdYpmsbZr74QIo46f9jCN_7Roc-sXEZewDGpJwz5jJ3Ze5r4flI9IsxZ7_0Uscil_-NliniZ3sgShBJvbisMEMy1u2_w4RepGpqekOruEf2_844YPeDvATVStLPQtN-YsBJ1DP4KKkUrddVOhpCh5JwFBnoxBrvNHZg8HtZLXenNGhJMg8a21uCwhwxScQ4lMeUhFTYiIOH1Og-cdwQQUX-niTQWWmh8KYEd-hUqXpu_eOicNw8',
+                    # 'kuaishou.server.webday7_ph': '326f66847d37cec00a33a5eba0285899aee2',
+                    # 'ktrace-context': '1|MS43NjQ1ODM2OTgyODY2OTgyLjgxMjIyMzQ0LjE3NDc5NjgyMjcxMzIuODE0MTMx|MS43NjQ1ODM2OTgyODY2OTgyLjY2Nzc0OTI2LjE3NDc5NjgyMjcxMzIuODE0MTMy|0|graphql-server|webservice|false|NA',
                 }
                 
                 cookies['did'] = did
-                print(f"did:{cookies['did']}")
+                print(f"did:{cookies['did']}，pcursor:{pcursor}")
                 response = requests.post(url, json=json, proxies=proxies, cookies=cookies, headers=headers, timeout=4)
                 # print(response.json())
                 logger.info(f"Response status code: {response.status_code}")
                 if len(response.json()["data"]["visionProfilePhotoList"]["feeds"]) == 0:
-                    did = get_new_did_v2()
+                    if response.json()["data"]["visionProfilePhotoList"]["pcursor"] == "no_more":
+                        logger.info("没有更多作品了")
+                        return post_list
+                    bad_times += 1
+                    if bad_times >= 5:
+                        logger.info("连续5次请求失败，刷新did......")
+                        did = get_new_did_v2()
                     retries += 1
                     print(response.json())
+                    time.sleep(2)
                     continue
                 for post in response.json()["data"]["visionProfilePhotoList"]["feeds"]:
                     tags = []
@@ -257,7 +282,7 @@ query visionProfilePhotoList($pcursor: String, $userId: String, $page: String, $
                 if pcursor == "no_more":
                     logger.info("没有更多作品了")
                     return post_list
-                time.sleep(3)
+                time.sleep(1.8)
                 bad_times = 0
                 break
             except  (ProxyError, ConnectionError, Timeout, SSLError) as e:
@@ -266,11 +291,11 @@ query visionProfilePhotoList($pcursor: String, $userId: String, $page: String, $
             except Exception as e:
                 logger.error(f"Unexpected error: {str(e)}", exc_info=True)
                 bad_times += 1 
-                if bad_times >= 3:
-                    did = get_random_did()
+                if bad_times >= 5:
+                    did = get_new_did_v2()
                     bad_times = 0
                 retries += 1
-                time.sleep(1)
+                time.sleep(1.8)
         
     return post_list
 
@@ -384,7 +409,7 @@ query visionProfilePhotoList($pcursor: String, $userId: String, $page: String, $
                 'kpn': 'KUAISHOU_VISION',
             }
                 
-            cookies['did'] = "web_781073416f7867bf0e94aa639ec26986"
+            cookies['did'] = "web_35c27f1b5a97f39a0986fe83119ba8b7"
             response = requests.post(url, json=json, proxies=proxies, cookies=cookies, headers=headers, timeout=4)
             print(response.json()["data"]["visionProfilePhotoList"]["feeds"][0]["photo"])
             logger.info(f"Response status code: {response.status_code}")
@@ -533,8 +558,7 @@ def update_did():
     logger.info("Kuaishou爬虫did更新线程启动")
     while not STOP_THREAD:
         time.sleep(UPDATE_DID_TIME)
-        with GET_DID_LOCK:
-            get_dids()
+        get_dids()
     logger.info("DID update thread stopped")
 
 DID_LIST = []
@@ -574,9 +598,6 @@ def thread_update():
     feishu_token_update_thread.start()
 
 
-
-
-
 def is_valid_did(did):
     retries = 0
     while retries < 3:
@@ -590,9 +611,10 @@ def is_valid_did(did):
                 "operationName": "visionSearchPhoto",
                 "query": "fragment photoContent on PhotoEntity {\n  __typename\n  id\n  duration\n  caption\n  originCaption\n  likeCount\n  viewCount\n  commentCount\n  realLikeCount\n  coverUrl\n  photoUrl\n  photoH265Url\n  manifest\n  manifestH265\n  videoResource\n  coverUrls {\n    url\n    __typename\n  }\n  timestamp\n  expTag\n  animatedCoverUrl\n  distance\n  videoRatio\n  liked\n  stereoType\n  profileUserTopPhoto\n  musicBlocked\n  riskTagContent\n  riskTagUrl\n}\n\nfragment recoPhotoFragment on recoPhotoEntity {\n  __typename\n  id\n  duration\n  caption\n  originCaption\n  likeCount\n  viewCount\n  commentCount\n  realLikeCount\n  coverUrl\n  photoUrl\n  photoH265Url\n  manifest\n  manifestH265\n  videoResource\n  coverUrls {\n    url\n    __typename\n  }\n  timestamp\n  expTag\n  animatedCoverUrl\n  distance\n  videoRatio\n  liked\n  stereoType\n  profileUserTopPhoto\n  musicBlocked\n  riskTagContent\n  riskTagUrl\n}\n\nfragment feedContent on Feed {\n  type\n  author {\n    id\n    name\n    headerUrl\n    following\n    headerUrls {\n      url\n      __typename\n    }\n    __typename\n  }\n  photo {\n    ...photoContent\n    ...recoPhotoFragment\n    __typename\n  }\n  canAddComment\n  llsid\n  status\n  currentPcursor\n  tags {\n    type\n    name\n    __typename\n  }\n  __typename\n}\n\nquery visionSearchPhoto($keyword: String, $pcursor: String, $searchSessionId: String, $page: String, $webPageArea: String) {\n  visionSearchPhoto(keyword: $keyword, pcursor: $pcursor, searchSessionId: $searchSessionId, page: $page, webPageArea: $webPageArea) {\n    result\n    llsid\n    webPageArea\n    feeds {\n      ...feedContent\n      __typename\n    }\n    searchSessionId\n    pcursor\n    aladdinBanner {\n      imgUrl\n      link\n      __typename\n    }\n    __typename\n  }\n}\n",
                 "variables": {
-                    "keyword": "无畏契约",
+                    "keyword": "英雄联盟",
                     "page": "search",
                     "pcursor": "0",
+
                 }
             }
             headers = {
@@ -627,7 +649,7 @@ def is_valid_did(did):
             logger.error(f"did测试失败，正在重试......")
             retries += 1
             time.sleep(1)
-    logger.error(f"did:{did} 无效")
+    logger.error(f"did: {did} 无效")
     return False
 
 
@@ -835,6 +857,7 @@ def task_keyword_list_kuaishou_full_update():
             author_list = get_top100_authors_by_keyword(keyword)
             logger.info(f"查询到 {len(author_list)} 个作者")
             need_author_list,not_need_author_list = get_authors_kuaishou(author_list)
+            need_author_list = need_author_list[:20]
             logger.info(f"需要查询 {len(need_author_list)} 个作者")
             print(f"Need:{need_author_list}")
             print(f"Not Need:{not_need_author_list}")
@@ -855,11 +878,11 @@ def task_keyword_list_kuaishou_full_update():
                 author['index'] = index
                 index = index + 1
 
-            with ThreadPoolExecutor(max_workers=6) as executor:
+            with ThreadPoolExecutor(max_workers=4) as executor:
                 futures = [executor.submit(task_author, author,len(need_author_list),keyword) for author in need_author_list]
                 
-                start_time = time.time()
-                timeout = 20 * 60
+            start_time = time.time()
+            timeout = 20 * 60
 
             while DETAIL_DATA != [] or INSERT_LOCK.locked():
                 current_time = time.time()
@@ -1037,11 +1060,11 @@ def is_valid_user(kuaishou_id):
     
 
 GET_DID_LOCK = threading.Lock()
-def get_new_did_v2():
+def get_new_did_v2():    
     with GET_DID_LOCK:
-        time.sleep(2)
         did = get_new_did()    
-    is_valid_did(did)
+    # is_valid_did(did)
+    time.sleep(6)
     return did
         
 def task_kuaishou(now):
