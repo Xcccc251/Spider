@@ -12,7 +12,7 @@ from requests.exceptions import ProxyError, Timeout, SSLError
 
 import feishu_api
 from feishu_api import get_keyword_list_by_range_kuaishou
-from kuaishou_did import add_did_to_cd, get_dids, get_new_did, get_random_did
+from kuaishou_did import FIFOProcessor, add_did_to_cd, get_dids, get_new_did, get_random_did
 from start import THIS_UPDATE_TIME, logger, config, get_random_proxy_ks
 from trino_client import get_creators_by_dt_kuaishou, get_tags_by_id_and_media, insert_kuaishou_user_detail, insert_kuaishou_video_details, insert_success_log_by_media, update_tags_by_id_and_media
 
@@ -71,7 +71,7 @@ def get_top100_posts_by_keyword(keyword):
                     # 'ktrace-context': '1|MS43NjQ1ODM2OTgyODY2OTgyLjgxMjIyMzQ0LjE3NDc5NjgyMjcxMzIuODE0MTMx|MS43NjQ1ODM2OTgyODY2OTgyLjY2Nzc0OTI2LjE3NDc5NjgyMjcxMzIuODE0MTMy|0|graphql-server|webservice|false|NA',
 
                 }
-                did = get_random_did()
+                did = DID_QUEUE.pop_did()
                 cookies["did"] = did
 
                 response = requests.post(url, json=json, proxies=proxies, cookies=cookies,  headers=headers, timeout=4)
@@ -112,9 +112,8 @@ def ms_timestamp_to_datetime(timestamp_ms: int) -> str:
 
 
 
-def get_posts_by_kuaishou_id(kuaishou_id):
-    did = get_new_did_v2()
-    # did = get_random_did()
+def get_posts_by_kuaishou_id(kuaishou_id,cur_did):
+    did = cur_did
     post_list = []
     p = 1
     pcursor = ""
@@ -240,19 +239,19 @@ query visionProfilePhotoList($pcursor: String, $userId: String, $page: String, $
                 cookies['did'] = did
                 print(f"did:{cookies['did']}，pcursor:{pcursor}")
                 response = requests.post(url, json=json, proxies=proxies, cookies=cookies, headers=headers, timeout=4)
-                # print(response.json())
                 logger.info(f"Response status code: {response.status_code}")
                 if len(response.json()["data"]["visionProfilePhotoList"]["feeds"]) == 0:
                     if response.json()["data"]["visionProfilePhotoList"]["pcursor"] == "no_more":
                         logger.info("没有更多作品了")
                         return post_list
                     bad_times += 1
-                    if bad_times >= 5:
-                        logger.info("连续5次请求失败，刷新did......")
-                        did = get_new_did_v2()
+                    if bad_times >= 3:
+                        logger.info("连续3次请求失败，刷新did......")
+                        did = DID_QUEUE.pop_did()
+                        bad_times = 0
                     retries += 1
                     print(response.json())
-                    time.sleep(2)
+                    time.sleep(3)
                     continue
                 for post in response.json()["data"]["visionProfilePhotoList"]["feeds"]:
                     tags = []
@@ -291,11 +290,11 @@ query visionProfilePhotoList($pcursor: String, $userId: String, $page: String, $
             except Exception as e:
                 logger.error(f"Unexpected error: {str(e)}", exc_info=True)
                 bad_times += 1 
-                if bad_times >= 5:
-                    did = get_new_did_v2()
+                if bad_times >= 3:
+                    did = DID_QUEUE.pop_did()
                     bad_times = 0
                 retries += 1
-                time.sleep(1.8)
+                time.sleep(3)
         
     return post_list
 
@@ -394,7 +393,7 @@ query visionProfilePhotoList($pcursor: String, $userId: String, $page: String, $
                 "variables": {
                     "userId": "3x5n4bkhgdyh7b2",
                     "page": "profile",
-                    "pcursor": "0"
+                    "pcursor": ""
                 }
             }
             headers = {
@@ -409,7 +408,7 @@ query visionProfilePhotoList($pcursor: String, $userId: String, $page: String, $
                 'kpn': 'KUAISHOU_VISION',
             }
                 
-            cookies['did'] = "web_35c27f1b5a97f39a0986fe83119ba8b7"
+            cookies['did'] = "web_9f4f6453d2e3a90d7edc2c64089ee981"
             response = requests.post(url, json=json, proxies=proxies, cookies=cookies, headers=headers, timeout=4)
             print(response.json()["data"]["visionProfilePhotoList"]["feeds"][0]["photo"])
             logger.info(f"Response status code: {response.status_code}")
@@ -471,7 +470,8 @@ def get_comment_count_by_video_id(video_id):
     return 0
 
 
-def get_user_info_by_kuaishou_id(kuaishou_id):
+def get_user_info_by_kuaishou_id(kuaishou_id,cur_did):
+    did = cur_did
     retries = 0
     while retries < 3:
         proxy = get_random_proxy_ks()
@@ -496,7 +496,7 @@ def get_user_info_by_kuaishou_id(kuaishou_id):
                 'clientid': '3',
                 'kpn': 'KUAISHOU_VISION',
             }
-            did = get_random_did()
+
             cookies["did"] = did
 
             response = requests.post(url, json=json, proxies=proxies, cookies=cookies, headers=headers, timeout=4)
@@ -561,34 +561,21 @@ def update_did():
         get_dids()
     logger.info("DID update thread stopped")
 
-DID_LIST = []
-DID_LIST_LOCK = threading.Lock()
+DID_QUEUE = FIFOProcessor()
+
 def update_did_v2():
-    global DID_LIST
     logger.info("Kuaishou爬虫did更新线程启动")
     while not STOP_THREAD:
-        time.sleep(2)
-        did = get_new_did_v2()
-        logger.info(f"获取DID: {did}")
-        with DID_LIST_LOCK:
-            DID_LIST.append(did)
-    # 创建定时任务，在一段时间后从cdlist中移除
-    def remove_did():
-        time.sleep(180)
-        with DID_LIST_LOCK:
-            if did in DID_LIST:
-                DID_LIST.remove(did)
-                logger.info(f"did: {did} 已经移除")
-
-    # 启动后台线程处理黑名单超时
-    threading.Thread(target=remove_did, daemon=True).start()
+        did = get_new_did()
+        DID_QUEUE.add_did(did)
+        time.sleep(4)
         
 
 
 def thread_update():
-    get_dids()
+    # get_dids()
 
-    update_did_thread = threading.Thread(target=update_did,daemon=True)
+    update_did_thread = threading.Thread(target=update_did_v2,daemon=True)
     update_did_thread.start()
 
     thread_insert_to_trino_thread = threading.Thread(target=thread_insert_to_trino, daemon=True)
@@ -940,6 +927,9 @@ def task_author(author : dict,sum,keyword):
     global THIS_UPDATE_VIDEO_NUM_KS
     global THIS_UPDATE_CREATORS_KS
     global DETAIL_DATA
+
+    did = DID_QUEUE.pop_did()
+    time.sleep(1.8)
     kuaishou_id = author["kuaishou_id"]
     logger.info(f"正在查询第{author['index']}个作者...... {author['index']}/{sum}")
 
@@ -947,14 +937,14 @@ def task_author(author : dict,sum,keyword):
     THIS_UPDATE_CREATORS_KS.append(kuaishou_id)
 
     logger.info(f"Starting to get user detail,kuaishou_id:{kuaishou_id}")
-    user_detail = get_user_info_by_kuaishou_id(kuaishou_id)
+    user_detail = get_user_info_by_kuaishou_id(kuaishou_id,did)
     user_detail["tags"] = str([keyword])
     if user_detail == {}:
         logger.info(f"用户信息查询失败，kuaishou_id:{kuaishou_id}")
         return {},[]
     logger.info(f"用户信息查询完毕，kuaishou_id:{kuaishou_id}")
 
-    video_details = get_posts_by_kuaishou_id(kuaishou_id)
+    video_details = get_posts_by_kuaishou_id(kuaishou_id,did)
     if video_details == []:
         logger.info(f"没有视频，kuaishou_id:{kuaishou_id}")
         return {},[]
@@ -1060,11 +1050,12 @@ def is_valid_user(kuaishou_id):
     
 
 GET_DID_LOCK = threading.Lock()
-def get_new_did_v2():    
+def get_new_did_v2(): 
+    if GET_DID_LOCK.locked():
+        time.sleep(5)   
     with GET_DID_LOCK:
         did = get_new_did()    
-    # is_valid_did(did)
-    time.sleep(6)
+    time.sleep(5)
     return did
         
 def task_kuaishou(now):
@@ -1085,6 +1076,7 @@ if __name__ == "__main__":
     task_kuaishou(time.perf_counter())
     # get_new_did_v2()
     # get_top100_authors_by_keyword("无畏")
+    # get_posts_by_kuaishou_id_v2()
     # get_posts_by_kuaishou_id_v2()
 
     # get_posts_by_kuaishou_id("3xny34k4qqubpgu")

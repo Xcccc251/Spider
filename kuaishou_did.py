@@ -1,4 +1,5 @@
 from concurrent.futures import ThreadPoolExecutor
+from queue import Queue
 import threading
 from DrissionPage import ChromiumPage, ChromiumOptions
 import time,random
@@ -109,7 +110,7 @@ def get_tracks_2(distance, seconds=1, ease_func=ease_out_quart):
 def init_browser():
     """初始化独立浏览器配置"""
     co = ChromiumOptions().auto_port()
-    co.headless()
+    # co.headless()
     co.set_argument('--no-sandbox')  # 无沙盒模式
     co.set_argument('--disable-gpu')
     co.set_argument('--headless=new')  # 无界面系统添加
@@ -196,18 +197,30 @@ def get_random_did():
         did = random.choice(available_dids)
         return did
 
+
+
+# co = ChromiumOptions().auto_port()
+# # co.headless()
+# co.set_argument('--no-sandbox')  # 无沙盒模式
+# co.set_argument('--disable-gpu')
+# co.set_argument('--headless=new')  # 无界面系统添加
+# co.set_argument("--disable-blink-features=AutomationControlled")
+# co.set_user_agent(
+#         'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/127.0.0.0 Safari/537.36')
+# co.set_argument('--charset=UTF-8')  # 设置编码为 UTF-8
+# co.incognito(True)
+# page = ChromiumPage(addr_or_opts=co)
 def get_new_did():
     co = ChromiumOptions().auto_port()
-    co.headless()
+    # co.headless()
     co.set_argument('--no-sandbox')  # 无沙盒模式
     co.set_argument('--disable-gpu')
     co.set_argument('--headless=new')  # 无界面系统添加
     co.set_argument("--disable-blink-features=AutomationControlled")
     co.set_user_agent(
-        'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/127.0.0.0 Safari/537.36')
+            'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/127.0.0.0 Safari/537.36')
     co.set_argument('--charset=UTF-8')  # 设置编码为 UTF-8
     co.incognito(True)
-
     page = ChromiumPage(addr_or_opts=co)
     page.clear_cache()
     page.get("https://m.kuaishou.com/")
@@ -216,8 +229,26 @@ def get_new_did():
     cookies = page.cookies()
     page.close()
     page.quit()
+
     for data in cookies:
         if data['name'] == 'did':
             print(f"did : {data['value']}")
             return data['value']
     return ""
+
+
+class FIFOProcessor:
+    def __init__(self):
+        self.did_queue = Queue()
+    
+    def add_did(self,did):
+        self.did_queue.put(did)
+        logger.info(f"did: {did} 添加到队列,当前队列大小：{self.did_queue.qsize()}")
+
+    def pop_did(self):
+        did = self.did_queue.get()
+        time.sleep(10)
+        logger.info(f"did: {did} 从队列中取出,当前队列大小：{self.did_queue.qsize()}")
+        return did
+    
+
