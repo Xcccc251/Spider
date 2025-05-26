@@ -568,7 +568,7 @@ def update_did_v2():
     while not STOP_THREAD:
         did = get_new_did()
         DID_QUEUE.add_did(did)
-        time.sleep(4)
+        time.sleep(8)
         
 
 
