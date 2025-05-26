@@ -87,11 +87,14 @@ async def invoke_api(request: Request):
     if body == None:
         return {"message" : "no body"}
 
+    print(body)
+    print(json.loads(body["payload"]))
+    payload = json.loads(body["payload"])
 
-    if body['type'] == "exit":
+    if payload['type'] == "exit":
         sendToFeishu("✅ 进程被手动停止")
         os._exit(0)
-    elif body['type'] == "run":
+    elif payload['type'] == "run":
         pass
     else:
         return {"message": "Invalid request"}
