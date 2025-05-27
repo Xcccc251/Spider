@@ -1,10 +1,18 @@
+import sys
+import os
+
+# 获取当前文件所在目录的父目录（即项目根目录）
+project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+if project_root not in sys.path:
+    sys.path.append(project_root)
+
 from concurrent.futures import ThreadPoolExecutor
 from queue import Queue
 import threading
 from DrissionPage import ChromiumPage, ChromiumOptions
 import time,random
 import numpy as np
-from start import get_random_proxy_ks, logger
+from common.start import get_random_proxy_ks, logger
 # def identify_gap(bg, cut,bg_disp_width):
 #     bg_img = cv2.imread(bg)  # 背景图片
 #     _, bg_actual_width, _ = bg_img.shape
@@ -264,4 +272,3 @@ class FIFOProcessor:
         logger.info(f"did: {did} 从队列中取出,当前队列大小：{self.did_queue.qsize()}")
         return did
     
-

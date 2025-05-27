@@ -1,3 +1,11 @@
+import sys
+import os
+
+# 获取当前文件所在目录的父目录（即项目根目录）
+project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+if project_root not in sys.path:
+    sys.path.append(project_root)
+
 import re
 import threading
 import time
@@ -7,12 +15,12 @@ import requests
 import yaml
 from requests.exceptions import ProxyError, Timeout, SSLError
 
-import feishu_api
-from oss import OSSManager, get_token
-from start import get_random_proxy, logger, add_proxy_to_blacklist, config, THIS_UPDATE_TIME
+from common import feishu_api
+from common.oss import OSSManager, get_token
+from common.start import get_random_proxy, logger, add_proxy_to_blacklist, config, THIS_UPDATE_TIME
 
-from trino_client import get_creators_by_dt_douyin, get_previous_day_update_creators_by_media, get_tags_by_id_and_media, insert_douyin_user_detail, insert_douyin_video_details, insert_success_log_by_media, update_tags_by_id_and_media
-from utils import BogusManager
+from common.trino_client import get_creators_by_dt_douyin, get_previous_day_update_creators_by_media, get_tags_by_id_and_media, insert_douyin_user_detail, insert_douyin_video_details, insert_success_log_by_media, update_tags_by_id_and_media
+from douyin.utils import BogusManager
 
 DEFAULT_PARAMS = {
     'device_platform': "webapp",
@@ -50,7 +58,7 @@ DEFAULT_PARAMS = {
     "update_version_code":  "170400",
 }
 
-with open(f"douyin_config.yaml", "r", encoding="utf-8") as f:
+with open(f"./douyin/douyin_config.yaml", "r", encoding="utf-8") as f:
     config_douyin = yaml.safe_load(f)
 
 
@@ -1130,7 +1138,7 @@ def task_douyin(now):
         STOP_THREAD = True
 
 if __name__ == "__main__":
-    # task_douyin(time.perf_counter())
-    get_play_count_by_aweme_id("1")
+    task_douyin(time.perf_counter())
+    # get_play_count_by_aweme_id("1")
 
 
