@@ -10,11 +10,11 @@ import requests
 from requests.exceptions import ProxyError, Timeout, SSLError
 from datetime import datetime, timedelta
 from concurrent.futures import ThreadPoolExecutor, as_completed
-import feishu_api
-from oss import OSSManager, get_token
+import utils.feishu_api as feishu_api
+from utils.oss import OSSManager, get_token
 from start import STOP_EVENT, logger, config, add_proxy_to_blacklist, get_random_proxy, THIS_UPDATE_TIME, \
     THIS_REQUEST_TIME
-from trino_client import get_creators_by_dt_bilibili, get_previous_day_update_creators_by_media, get_tags_by_id_and_media, get_this_day_update_creators_by_media, insert_bilibili_user_detail,  \
+from utils.trino_client import get_creators_by_dt_bilibili, get_previous_day_update_creators_by_media, get_tags_by_id_and_media, get_this_day_update_creators_by_media, insert_bilibili_user_detail,  \
     insert_bilibili_video_details, insert_success_log_by_media, update_tags_by_id_and_media
 import urllib
 from functools import reduce

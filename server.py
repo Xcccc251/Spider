@@ -8,9 +8,9 @@ from fastapi import FastAPI, APIRouter, Request
 from pydantic import BaseModel
 from bilibili.bilibili_scrawler import task_bilibili
 from douyin.douyin_scrawler import task_douyin
-from feishu_api import sendToFeishu
+from utils.feishu_api import sendToFeishu
 from kuaishou.kuaishou_scrawler import task_kuaishou
-from redis_util import delete_lock
+from utils.redis_util import delete_lock
 from bilibili.bilibili_scrawler import THIS_UPDATE_TIME, THIS_REQUEST_TIME
 
 ISOK = False

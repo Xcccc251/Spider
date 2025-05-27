@@ -10,11 +10,11 @@ from DrissionPage._configs.chromium_options import ChromiumOptions
 from DrissionPage._pages.chromium_page import ChromiumPage
 from requests.exceptions import ProxyError, Timeout, SSLError
 
-import feishu_api
-from feishu_api import get_keyword_list_by_range_kuaishou
+import utils.feishu_api as feishu_api
+from utils.feishu_api import get_keyword_list_by_range_kuaishou
 from kuaishou_did import FIFOProcessor, add_did_to_cd, get_dids, get_new_did, get_random_did
 from start import THIS_UPDATE_TIME, logger, config, get_random_proxy_ks
-from trino_client import get_creators_by_dt_kuaishou, get_tags_by_id_and_media, insert_kuaishou_user_detail, insert_kuaishou_video_details, insert_success_log_by_media, update_tags_by_id_and_media
+from utils.trino_client import get_creators_by_dt_kuaishou, get_tags_by_id_and_media, insert_kuaishou_user_detail, insert_kuaishou_video_details, insert_success_log_by_media, update_tags_by_id_and_media
 
 
 def get_top100_authors_by_keyword(keyword):
