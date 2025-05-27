@@ -6,12 +6,12 @@ from contextlib import asynccontextmanager
 from datetime import datetime
 from fastapi import FastAPI, APIRouter, Request
 from pydantic import BaseModel
-from bilibili_scrawler import task_bilibili
-from douyin_scrawler import task_douyin
+from bilibili.bilibili_scrawler import task_bilibili
+from douyin.douyin_scrawler import task_douyin
 from feishu_api import sendToFeishu
-from kuaishou_scrawler import task_kuaishou
+from kuaishou.kuaishou_scrawler import task_kuaishou
 from redis_util import delete_lock
-from bilibili_scrawler import THIS_UPDATE_TIME, THIS_REQUEST_TIME
+from bilibili.bilibili_scrawler import THIS_UPDATE_TIME, THIS_REQUEST_TIME
 
 ISOK = False
 

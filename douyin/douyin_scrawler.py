@@ -139,6 +139,69 @@ def get_search_id(keyword):
             
 
 
+def get_play_count_by_aweme_id(aweme_id):
+    max_retries = 3
+    retries = 0
+    while retries < max_retries:
+        proxy = get_random_proxy()
+        logger.info(f"Using proxy: {proxy}")
+        try:
+            proxy_url = f"http://{proxy['ip']}:{proxy['port']}"
+            proxies = {'http': proxy_url, 'https': proxy_url}
+            kwargs = get_douyin_headers()
+            headers = kwargs["headers"]
+            url = "https://www-hj.douyin.com/aweme/v1/web/mix/aweme/"
+            params = {
+                'aid': '6383',
+                'channel': 'channel_pc_web',
+                'mix_id': '7481241263842854950',
+                'cursor': '11',
+                'count': '6',
+                # 'search_id': '20250417110024B4284B3E2992B165E1E8',
+                'update_version_code': '170400',
+                'pc_client_type': '1',
+                'version_code': '190600',
+                'version_name': '19.6.0',
+                'cookie_enabled': 'true',
+                'screen_width': '1536',
+                'screen_height': '864',
+                'browser_language': 'zh-CN',
+                'browser_platform': 'Win32',
+                'browser_name': 'Edge',
+                'browser_version': '124.0.0.0',
+                'browser_online': 'true',
+                'engine_name': 'Blink',
+                'engine_version': '124.0.0.0',
+                'os_name': 'Windows',
+                'os_version': '10',
+                'cpu_core_num': '8',
+                'device_memory': '8',
+                'platform': 'PC',
+                'downlink': '10',
+                'effective_type': '4g',
+                'round_trip_time': '50',
+                'webid': '7372443638851700278',
+                'msToken': 'gPazFU7zvRy2fx5JYWnXaR3yCzwi2iXSbUJHiGGkyXoW8NIJ06cGTwyQsEzkVpmfr9uZfsNhhctq_k_byR87aMpd9yNkSI0diSAw6Nfm62H0PWjRKevlqjenVI7K7w==',
+                'a_bogus': 'mXmZMdzgdDfiDDWX5VcLfY3q6WB3Y/R30CPYMD2f7dVrng39HMOH9exoM3zvDpRjLG/lIeujy4hbO3KprQVHMZwf9W0L/252sESkKl5Q5xSSs1X9eghgJ0hwmkt5SMx2RvB-rOXgqwlHFmym09oHmhK4bIOwu3GMEE==',
+            }
+            headers["Cookie"] = ""
+            response = requests.get(url, headers=headers, params=params, proxies=proxies)
+            print(response.json())
+            logger.info(f"Response status code: {response.status_code}")
+            if response.json()["status_code"] == 2484:
+                logger.error(f"status_code = {2484}")
+            logger.info(f"获取search_id成功:{response.json().get('log_pb').get('impr_id')}")
+            return response.json().get("log_pb").get("impr_id")
+        except (ProxyError, ConnectionError, Timeout, SSLError) as e:
+            logger.warning(f"Proxy connection failed ({type(e).__name__})")
+            add_proxy_to_blacklist(proxy["ip"])
+            retries += 1
+            time.sleep(1)  # 失败后等待1秒再重试
+        except Exception as e:
+            logger.error(f"Unexpected error: {str(e)}", exc_info=True)
+            retries += 1
+
+
 def get_top100_posts_by_keyword_normal(keyword):
     post_list = []
     page = 0
@@ -1016,6 +1079,10 @@ def thread_update():
     thread_insert_to_trino_thread.start()
 
 
+
+
+
+
 def is_more_than_180_days(time_str, time_format="%Y-%m-%d %H:%M:%S"):
     """
     判断给定时间字符串与当前时间的间隔是否大于180天
@@ -1063,6 +1130,7 @@ def task_douyin(now):
         STOP_THREAD = True
 
 if __name__ == "__main__":
-    task_douyin(time.perf_counter())
+    # task_douyin(time.perf_counter())
+    get_play_count_by_aweme_id("1")
 
 

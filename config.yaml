@@ -12,9 +12,9 @@ kuaishou_sheet_keyword_list: '3c5lV4'
 
 
 redis:
-  host: 'r-uf6enx961qi77htlrc.redis.rds.aliyuncs.com'
+  host: 127.0.0.1
   port: 6379
-  password: 'gGKR5XMPs'
+  password: ''
   db: 0
 
 oss:
