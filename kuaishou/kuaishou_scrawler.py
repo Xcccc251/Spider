@@ -421,7 +421,7 @@ query visionProfilePhotoList($pcursor: String, $userId: String, $page: String, $
             }
                 
 
-            cookies['did'] = "web_ce6113d3e9bc863dc6da4f719fdb6ba0"
+            cookies['did'] = "web_bf308f91b4208bae98e0b611ace12284"
             response = requests.post(url, json=json, proxies=proxies, cookies=cookies, headers=headers, timeout=4)
             print(response.json()["data"]["visionProfilePhotoList"]["feeds"][0]["photo"])
             logger.info(f"Response status code: {response.status_code}")
@@ -581,7 +581,7 @@ def update_did_v2():
     while not STOP_THREAD:
         did = get_new_did()
         DID_QUEUE.add_did(did)
-        time.sleep(3)
+        time.sleep(8)
         
 
 
@@ -882,7 +882,7 @@ def task_keyword_list_kuaishou_full_update():
                 author['index'] = index
                 index = index + 1
 
-            with ThreadPoolExecutor(max_workers=4) as executor:
+            with ThreadPoolExecutor(max_workers=3) as executor:
                 futures = [executor.submit(task_author, author,len(need_author_list),keyword) for author in need_author_list]
                 
             start_time = time.time()
@@ -1130,10 +1130,10 @@ def request_get_did():
 
 if __name__ == "__main__":
     # print(request_get_did())
-    task_kuaishou(time.perf_counter())
+    # task_kuaishou(time.perf_counter())
     # get_new_did_v2()
     # get_top100_authors_by_keyword("无畏")
-    # get_posts_by_kuaishou_id_v2()
+    get_posts_by_kuaishou_id_v2()
     # get_posts_by_kuaishou_id_v2()
 
     # get_posts_by_kuaishou_id("3xny34k4qqubpgu")
