@@ -324,6 +324,3 @@ def get_wx_from_text(text):
 THIS_REQUEST_TIME = str(datetime.now().date()) + "-" +str(int(time.time()))
 
 THIS_UPDATE_TIME = str(datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
-
-
-print(1)

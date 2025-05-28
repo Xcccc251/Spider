@@ -206,7 +206,8 @@ def insert_bilibili_user_detail(up_detail):
         DATE_TRUNC('second',CURRENT_TIMESTAMP),
         DATE_TRUNC('second',CURRENT_TIMESTAMP),
         '{up_detail["tags"].replace("'", "''")}',
-        '{up_detail["seasons_series"].replace("'","''")}')
+        '{up_detail["seasons_series"].replace("'","''")}',
+        '')
     """
     # presto_t.run_sync(sql, False, 'trino')
     run_sql_sync(sql)
@@ -253,7 +254,8 @@ def insert_bilibili_video_details(video_details, up_detail):
                 DATE_TRUNC('second',CURRENT_TIMESTAMP),
                 DATE_TRUNC('second',CURRENT_TIMESTAMP),
                 '{video_detail["tags"].replace("'", "''")}',
-                '{video_detail["duration"]}'
+                '{video_detail["duration"]}',
+                ''
                 )
             """
             value_list.append(value)
@@ -298,7 +300,8 @@ def insert_douyin_user_detail(user_detail):
             DATE_TRUNC('second',CURRENT_TIMESTAMP),
             DATE_TRUNC('second',CURRENT_TIMESTAMP),
             '{user_detail["tags"].replace("'", "''")}',
-            '{user_detail["seasons_series"].replace("'","''")}'
+            '{user_detail["seasons_series"].replace("'","''")}',
+            '{user_detail["origin_id"]}'
             )
         """
         # presto_t.run_sync(sql, False, 'trino')
@@ -342,7 +345,8 @@ def insert_douyin_video_details(video_details, user_detail):
                 DATE_TRUNC('second',CURRENT_TIMESTAMP),
                 DATE_TRUNC('second',CURRENT_TIMESTAMP),
                 '{video_detail["tags"].replace("'", "''")}',
-                '{video_detail["duration"]}'
+                '{video_detail["duration"]}',
+                '{user_detail["origin_id"]}'
                 )
             """
             value_list.append(value)
@@ -388,6 +392,7 @@ def insert_kuaishou_user_detail(user_detail):
             DATE_TRUNC('second',CURRENT_TIMESTAMP),
             DATE_TRUNC('second',CURRENT_TIMESTAMP),
             '{user_detail["tags"].replace("'", "''")}',
+            '',
             ''
             )
         """
@@ -435,7 +440,8 @@ def insert_kuaishou_video_details(video_details, user_detail):
                 DATE_TRUNC('second',CURRENT_TIMESTAMP),
                 DATE_TRUNC('second',CURRENT_TIMESTAMP),
                 '{video_detail["tags"].replace("'", "''")}',
-                '{video_detail["duration"]}'
+                '{video_detail["duration"]}',
+                ''
                 )
             """
             value_list.append(value)

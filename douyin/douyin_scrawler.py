@@ -1,3 +1,4 @@
+import json
 import sys
 import os
 
@@ -523,6 +524,7 @@ def get_douyin_user_info_v2(sec_uid):
                 "sec_uid": sec_uid,
                 "aweme_count": data["user"]["aweme_count"],
                 "nickname": data["user"]["nickname"],
+                "origin_id": data["user"]["unique_id"],
                 "ip_location": parse_ip_location(data["user"]["ip_location"]),
                 "gender": 0,
                 "follower_count": data["user"]["mplatform_followers_count"],
@@ -1138,6 +1140,9 @@ def task_douyin(now):
         STOP_THREAD = True
 
 if __name__ == "__main__":
+    # thread_update()
+    # time.sleep()
+    # get_douyin_user_info_v2("MS4wLjABAAAA8bLgNIee0dB6PbeWQhufidvPeUYFBO5YZcafFrrGs-yZwcM1Cl7aNNl9OBIHLQfR")
     task_douyin(time.perf_counter())
     # get_play_count_by_aweme_id("1")
 

@@ -20,7 +20,7 @@ from requests.exceptions import ProxyError, Timeout, SSLError
 
 import common.feishu_api as feishu_api
 from common.feishu_api import get_keyword_list_by_range_kuaishou
-from kuaishou.kuaishou_did import FIFOProcessor, add_did_to_cd, get_dids, get_new_did, get_random_did
+from kuaishou.kuaishou_did import FIFOProcessor, add_did_to_cd, get_dids, get_new_did, get_random_did,page
 from common.start import THIS_UPDATE_TIME, logger, config, get_random_proxy_ks
 from common.trino_client import get_creators_by_dt_kuaishou, get_tags_by_id_and_media, insert_kuaishou_user_detail, insert_kuaishou_video_details, insert_success_log_by_media, update_tags_by_id_and_media
 
@@ -125,7 +125,7 @@ def get_posts_by_kuaishou_id(kuaishou_id,cur_did):
     did = cur_did
     post_list = []
     p = 1
-    pcursor = ""
+    pcursor = "0"
     bad_times = 0
     while len(post_list) < 500 and p < 26:
         p += 1
@@ -230,6 +230,8 @@ query visionProfilePhotoList($pcursor: String, $userId: String, $page: String, $
                     "Origin": "https://www.kuaishou.com",
                     "Referer": f"https://www.kuaishou.com/profile/{kuaishou_id}",
                 }
+                headers["Cookie"] = f"kpf=PC_WEB; clientid=3; didv=1746698858104; kwpsecproductname=PCLive; kwfv1=PnGU+9+Y8008S+nH0U+0mjPf8fP08f+98f+nLlwnrIP9P9G98YPf8jPBQSweS0+nr9G0mD8B+fP/L98/qlPe4f8ecM8ecA+/pYPn+0G9Hl+9P7P/8jw/zDwBcEwnGMwePA8/SS8/8jw/ql+fLEPeGhw/r9+ApDP0SfPnHhGnbYPnG=; _bl_uid=8tm4OaUgu08wn5gaFkXtq3hlqbdn; did={did}; userId=3707378086; kuaishou.server.webday7_st=ChprdWFpc2hvdS5zZXJ2ZXIud2ViZGF5Ny5zdBKwAYWmakoUtiSlBqIphWvcshKYL6zX9aEmSoAVGTI6aRasO-HAulX92Ttb8RLK2e2fbdYpmsbZr74QIo46f9jCN_7Roc-sXEZewDGpJwz5jJ3Ze5r4flI9IsxZ7_0Uscil_-NliniZ3sgShBJvbisMEMy1u2_w4RepGpqekOruEf2_844YPeDvATVStLPQtN-YsBJ1DP4KKkUrddVOhpCh5JwFBnoxBrvNHZg8HtZLXenNGhJMg8a21uCwhwxScQ4lMeUhFTYiIOH1Og-cdwQQUX-niTQWWmh8KYEd-hUqXpu_eOicNw8nKAUwAQ; kuaishou.server.webday7_ph=326f66847d37cec00a33a5eba0285899aee2; kpn=KUAISHOU_VISION"
+
 
                 cookies = {
                     'kpf': 'PC_WEB',
@@ -247,7 +249,7 @@ query visionProfilePhotoList($pcursor: String, $userId: String, $page: String, $
                 
                 cookies['did'] = did
                 print(f"did:{cookies['did']}，pcursor:{pcursor}")
-                response = requests.post(url, json=json, proxies=proxies, cookies=cookies, headers=headers, timeout=4)
+                response = requests.post(url, json=json, proxies=proxies, headers=headers, timeout=4)
                 logger.info(f"Response status code: {response.status_code}")
                 if len(response.json()["data"]["visionProfilePhotoList"]["feeds"]) == 0:
                     if response.json()["data"]["visionProfilePhotoList"]["pcursor"] == "no_more":
@@ -419,7 +421,7 @@ query visionProfilePhotoList($pcursor: String, $userId: String, $page: String, $
             }
                 
 
-            cookies['did'] = "web_4b6f6c77dba120c1e5a8fd0cc3aaeb05"
+            cookies['did'] = "web_85cbb70e2de790f83ff3764ce19c5a86"
             response = requests.post(url, json=json, proxies=proxies, cookies=cookies, headers=headers, timeout=4)
             print(response.json()["data"]["visionProfilePhotoList"]["feeds"][0]["photo"])
             logger.info(f"Response status code: {response.status_code}")
@@ -1084,6 +1086,8 @@ def task_kuaishou(now):
         print(message)
         feishu_api.sendToFeishu(message)
     finally:
+        page.close()
+        page.quit()
         STOP_THREAD = True
 
 def request_get_did():
@@ -1135,3 +1139,7 @@ if __name__ == "__main__":
     # get_posts_by_kuaishou_id("3xny34k4qqubpgu")
 
     # get_user_info_by_kuaishou_id("3xny34k4qqubpgu")
+
+
+    page.close()
+    page.quit()
