@@ -218,7 +218,9 @@ def get_random_did():
 # co.set_argument('--charset=UTF-8')  # 设置编码为 UTF-8
 # co.incognito(True)
 # page = ChromiumPage(addr_or_opts=co)
+
 def get_new_did():
+    # cookies = 'kpf=PC_WEB; clientid=3; didv=1746698858104; kwpsecproductname=PCLive; kwfv1=PnGU+9+Y8008S+nH0U+0mjPf8fP08f+98f+nLlwnrIP9P9G98YPf8jPBQSweS0+nr9G0mD8B+fP/L98/qlPe4f8ecM8ecA+/pYPn+0G9Hl+9P7P/8jw/zDwBcEwnGMwePA8/SS8/8jw/ql+fLEPeGhw/r9+ApDP0SfPnHhGnbYPnG=; _bl_uid=8tm4OaUgu08wn5gaFkXtq3hlqbdn; userId=3707378086; kuaishou.server.webday7_st=ChprdWFpc2hvdS5zZXJ2ZXIud2ViZGF5Ny5zdBKwAYWmakoUtiSlBqIphWvcshKYL6zX9aEmSoAVGTI6aRasO-HAulX92Ttb8RLK2e2fbdYpmsbZr74QIo46f9jCN_7Roc-sXEZewDGpJwz5jJ3Ze5r4flI9IsxZ7_0Uscil_-NliniZ3sgShBJvbisMEMy1u2_w4RepGpqekOruEf2_844YPeDvATVStLPQtN-YsBJ1DP4KKkUrddVOhpCh5JwFBnoxBrvNHZg8HtZLXenNGhJMg8a21uCwhwxScQ4lMeUhFTYiIOH1Og-cdwQQUX-niTQWWmh8KYEd-hUqXpu_eOicNw8nKAUwAQ; kuaishou.server.webday7_ph=326f66847d37cec00a33a5eba0285899aee2; kpn=KUAISHOU_VISION; path=/; domain=.kuaishou.com;'
     retries = 0
     while retries < 3:
         try:
@@ -237,10 +239,12 @@ def get_new_did():
             co.set_argument('--charset=UTF-8')  # 设置编码为 UTF-8
             co.incognito(True)
             page = ChromiumPage(addr_or_opts=co)
+            # page.set.cookies(cookies)
                 
             page.clear_cache()
-            page.get("https://m.kuaishou.com/")
+            page.get("https://www.kuaishou.com/?isHome=1")
             time.sleep(3)
+            # page.get("https://m.kuaishou.com/")
 
             cookies = page.cookies()
             page.close()
@@ -268,7 +272,7 @@ class FIFOProcessor:
 
     def pop_did(self):
         did = self.did_queue.get()
-        time.sleep(5)
+        time.sleep(3)
         logger.info(f"did: {did} 从队列中取出,当前队列大小：{self.did_queue.qsize()}")
         return did
     

@@ -41,9 +41,9 @@ def get_top100_posts_by_keyword(keyword):
     did = DID_QUEUE.pop_did()
     post_list = []
     pcursor = 0
-    while len(post_list) < 20:
+    while len(post_list) < 19:
         retries = 0
-        while retries < 3:
+        while retries < 6:
             proxy = get_random_proxy_ks()
             logger.info(f"Using proxy: {proxy}")
             try:
@@ -65,7 +65,8 @@ def get_top100_posts_by_keyword(keyword):
                 headers = {
                     "User-Agent": "Mozilla/5.0 (Linux; Android 13; SM-G981B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/116.0.0.0 Mobile Safari/537.36",
                 }
-
+                headers["Cookie"] = f"kpf=PC_WEB; clientid=3; didv=1746698858104; kwpsecproductname=PCLive; kwfv1=PnGU+9+Y8008S+nH0U+0mjPf8fP08f+98f+nLlwnrIP9P9G98YPf8jPBQSweS0+nr9G0mD8B+fP/L98/qlPe4f8ecM8ecA+/pYPn+0G9Hl+9P7P/8jw/zDwBcEwnGMwePA8/SS8/8jw/ql+fLEPeGhw/r9+ApDP0SfPnHhGnbYPnG=; _bl_uid=8tm4OaUgu08wn5gaFkXtq3hlqbdn; did={did}; userId=3707378086; kuaishou.server.webday7_st=ChprdWFpc2hvdS5zZXJ2ZXIud2ViZGF5Ny5zdBKwAYWmakoUtiSlBqIphWvcshKYL6zX9aEmSoAVGTI6aRasO-HAulX92Ttb8RLK2e2fbdYpmsbZr74QIo46f9jCN_7Roc-sXEZewDGpJwz5jJ3Ze5r4flI9IsxZ7_0Uscil_-NliniZ3sgShBJvbisMEMy1u2_w4RepGpqekOruEf2_844YPeDvATVStLPQtN-YsBJ1DP4KKkUrddVOhpCh5JwFBnoxBrvNHZg8HtZLXenNGhJMg8a21uCwhwxScQ4lMeUhFTYiIOH1Og-cdwQQUX-niTQWWmh8KYEd-hUqXpu_eOicNw8nKAUwAQ; kuaishou.server.webday7_ph=326f66847d37cec00a33a5eba0285899aee2; kpn=KUAISHOU_VISION"
+                
                 cookies = {
                     'kpf': 'PC_WEB',
                     'clientid': '3',
@@ -82,7 +83,7 @@ def get_top100_posts_by_keyword(keyword):
                 }
                 cookies["did"] = did
 
-                response = requests.post(url, json=json, proxies=proxies, cookies=cookies,  headers=headers, timeout=4)
+                response = requests.post(url, json=json, proxies=proxies,  headers=headers, timeout=4)
                 logger.info(f"Response status code: {response.status_code}")
                 for post in response.json()["data"]["visionSearchPhoto"]["feeds"]:
                     cur_post = {
@@ -103,7 +104,7 @@ def get_top100_posts_by_keyword(keyword):
                 print(response.json())
                 retries += 1
                 time.sleep(3)
-
+    DID_QUEUE.add_did(did)
     return post_list
 
 def ms_timestamp_to_datetime(timestamp_ms: int) -> str:
@@ -287,6 +288,7 @@ query visionProfilePhotoList($pcursor: String, $userId: String, $page: String, $
                 pcursor = response.json()["data"]["visionProfilePhotoList"]["pcursor"]
                 print(f"当前作品数量:{len(post_list)}")
                 if pcursor == "no_more":
+                    DID_QUEUE.add_did(did)
                     logger.info("没有更多作品了")
                     return post_list
                 time.sleep(1.8)
@@ -417,7 +419,7 @@ query visionProfilePhotoList($pcursor: String, $userId: String, $page: String, $
             }
                 
 
-            cookies['did'] = "web_fe5f003c314bc028e1eedfe50fa16c9c"
+            cookies['did'] = "web_4b6f6c77dba120c1e5a8fd0cc3aaeb05"
             response = requests.post(url, json=json, proxies=proxies, cookies=cookies, headers=headers, timeout=4)
             print(response.json()["data"]["visionProfilePhotoList"]["feeds"][0]["photo"])
             logger.info(f"Response status code: {response.status_code}")
@@ -577,7 +579,7 @@ def update_did_v2():
     while not STOP_THREAD:
         did = get_new_did()
         DID_QUEUE.add_did(did)
-        time.sleep(5)
+        time.sleep(3)
         
 
 
@@ -1085,32 +1087,45 @@ def task_kuaishou(now):
         STOP_THREAD = True
 
 def request_get_did():
-    proxy = get_random_proxy_ks()
-    logger.info(f"Using proxy: {proxy}")
-    proxy_url = f"http://{proxy['ip']}:{proxy['port']}"
-    proxies = {'http': proxy_url, 'https': proxy_url}
-    url = "https://m.kuaishou.com/"
-    headers = {
-        "User-Agent": "Mozilla/5.0 (Linux; Android 6.0; Nexus 5 Build/MRA58N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Mobile Safari/537.36 Edg/134.0.0.0",
-        "Origin": "https://www.kuaishou.com",
-        # "Referer": f"https://www.kuaishou.com/profile/{kuaishou_id}",
-    }
-    cookies = {
-        'kpf': 'PC_WEB',
-        'clientid': '3',
-        'kpn': 'KUAISHOU_VISION',
-        'kwpsecproductname': 'PCLive',
-        'kwfv1': 'PnGU+9+Y8008S+nH0U+0mjPf8fP08f+98f+nLlwnrIP9P9G98YPf8jPBQSweS0+nr9G0mD8B+fP/L98/qlPe4f8ecM8ecA+/pYPn+0G9Hl+9P7P/8jw/zDwBcEwnGMwePA8/SS8/8jw/ql+fLEPeGhw/r9+ApDP0SfPnHhGnbYPnG=',
-        '_bl_uid': '8tm4OaUgu08wn5gaFkXtq3hlqbdn',
-        'ktrace-context': '1|MS43NjQ1ODM2OTgyODY2OTgyLjIyMTcyNDgzLjE3NDc3MjM0ODY3ODkuMTQ3MjI4OQ==|MS43NjQ1ODM2OTgyODY2OTgyLjUzNzczMTM2LjE3NDc3MjM0ODY3ODkuMTQ3MjI5MA==|0|graphql-server|webservice|false|NA'
-    }    
-    response = requests.get(url,headers=headers,proxies=proxies,cookies=cookies,timeout=4)
-    print(response.cookies)
+    retries = 0
+    while retries < 3:
+        try:
+            proxy = get_random_proxy_ks()
+            logger.info(f"Using proxy: {proxy}")
+            proxy_url = f"http://{proxy['ip']}:{proxy['port']}"
+            proxies = {'http': proxy_url, 'https': proxy_url}
+            url = "https://m.kuaishou.com/"
+            headers = {
+                "User-Agent": "Mozilla/5.0 (Linux; Android 6.0; Nexus 5 Build/MRA58N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Mobile Safari/537.36 Edg/134.0.0.0",
+                "Origin": "https://www.kuaishou.com",
+                # "Referer": f"https://www.kuaishou.com/profile/{kuaishou_id}",
+            }
+            # cookies = 'kpf=PC_WEB; clientid=3; didv=1746698858104; kwpsecproductname=PCLive; kwfv1=PnGU+9+Y8008S+nH0U+0mjPf8fP08f+98f+nLlwnrIP9P9G98YPf8jPBQSweS0+nr9G0mD8B+fP/L98/qlPe4f8ecM8ecA+/pYPn+0G9Hl+9P7P/8jw/zDwBcEwnGMwePA8/SS8/8jw/ql+fLEPeGhw/r9+ApDP0SfPnHhGnbYPnG=; _bl_uid=8tm4OaUgu08wn5gaFkXtq3hlqbdn; userId=3707378086; kuaishou.server.webday7_st=ChprdWFpc2hvdS5zZXJ2ZXIud2ViZGF5Ny5zdBKwAYWmakoUtiSlBqIphWvcshKYL6zX9aEmSoAVGTI6aRasO-HAulX92Ttb8RLK2e2fbdYpmsbZr74QIo46f9jCN_7Roc-sXEZewDGpJwz5jJ3Ze5r4flI9IsxZ7_0Uscil_-NliniZ3sgShBJvbisMEMy1u2_w4RepGpqekOruEf2_844YPeDvATVStLPQtN-YsBJ1DP4KKkUrddVOhpCh5JwFBnoxBrvNHZg8HtZLXenNGhJMg8a21uCwhwxScQ4lMeUhFTYiIOH1Og-cdwQQUX-niTQWWmh8KYEd-hUqXpu_eOicNw8nKAUwAQ; kuaishou.server.webday7_ph=326f66847d37cec00a33a5eba0285899aee2; kpn=KUAISHOU_VISION; path=/; domain=.kuaishou.com;'
+            # headers["Cookie"] = cookies
+            session = requests.Session()
+            session.get(url,headers=headers,proxies=proxies,timeout=4)
+            print(session.cookies)
+            time.sleep(3)
+            response = session.get(url,headers=headers,proxies=proxies,timeout=4)
+            
+            print(session.cookies)
+            for cookie in session.cookies:
+                if cookie.name == 'did':
+                    return cookie.value
+                
+        except  (ProxyError, ConnectionError, Timeout, SSLError) as e:
+            logger.warning(f"Proxy connection failed ({type(e).__name__})")
+            retries += 1
+        except Exception as e:
+            logger.error(f"Unexpected error: {str(e)}", exc_info=True)
+            retries += 1
+            time.sleep(1)
+    
 
 
 
 if __name__ == "__main__":
-    # request_get_did()
+    # print(request_get_did())
     task_kuaishou(time.perf_counter())
     # get_new_did_v2()
     # get_top100_authors_by_keyword("无畏")
