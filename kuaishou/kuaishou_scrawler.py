@@ -1114,44 +1114,6 @@ def task_kuaishou(now):
         page.quit()
         STOP_THREAD = True
 
-def request_get_did():
-    retries = 0
-    while retries < 3:
-        try:
-            proxy = get_random_proxy_ks()
-            logger.info(f"Using proxy: {proxy}")
-            proxy_url = f"http://{proxy['ip']}:{proxy['port']}"
-            proxies = {'http': proxy_url, 'https': proxy_url}
-            url = "https://m.kuaishou.com/"
-            headers = {
-                "User-Agent": "Mozilla/5.0 (Linux; Android 6.0; Nexus 5 Build/MRA58N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Mobile Safari/537.36 Edg/134.0.0.0",
-                "Origin": "https://www.kuaishou.com",
-                # "Referer": f"https://www.kuaishou.com/profile/{kuaishou_id}",
-            }
-            # cookies = 'kpf=PC_WEB; clientid=3; didv=1746698858104; kwpsecproductname=PCLive; kwfv1=PnGU+9+Y8008S+nH0U+0mjPf8fP08f+98f+nLlwnrIP9P9G98YPf8jPBQSweS0+nr9G0mD8B+fP/L98/qlPe4f8ecM8ecA+/pYPn+0G9Hl+9P7P/8jw/zDwBcEwnGMwePA8/SS8/8jw/ql+fLEPeGhw/r9+ApDP0SfPnHhGnbYPnG=; _bl_uid=8tm4OaUgu08wn5gaFkXtq3hlqbdn; userId=3707378086; kuaishou.server.webday7_st=ChprdWFpc2hvdS5zZXJ2ZXIud2ViZGF5Ny5zdBKwAYWmakoUtiSlBqIphWvcshKYL6zX9aEmSoAVGTI6aRasO-HAulX92Ttb8RLK2e2fbdYpmsbZr74QIo46f9jCN_7Roc-sXEZewDGpJwz5jJ3Ze5r4flI9IsxZ7_0Uscil_-NliniZ3sgShBJvbisMEMy1u2_w4RepGpqekOruEf2_844YPeDvATVStLPQtN-YsBJ1DP4KKkUrddVOhpCh5JwFBnoxBrvNHZg8HtZLXenNGhJMg8a21uCwhwxScQ4lMeUhFTYiIOH1Og-cdwQQUX-niTQWWmh8KYEd-hUqXpu_eOicNw8nKAUwAQ; kuaishou.server.webday7_ph=326f66847d37cec00a33a5eba0285899aee2; kpn=KUAISHOU_VISION; path=/; domain=.kuaishou.com;'
-            # headers["Cookie"] = cookies
-            session = requests.Session()
-            session.get(url,headers=headers,proxies=proxies,timeout=4)
-            print(session.cookies)
-            time.sleep(3)
-            response = session.get(url,headers=headers,proxies=proxies,timeout=4)
-            
-            print(session.cookies)
-            for cookie in session.cookies:
-                if cookie.name == 'did':
-                    return cookie.value
-                
-        except  (ProxyError, ConnectionError, Timeout, SSLError) as e:
-            logger.warning(f"Proxy connection failed ({type(e).__name__})")
-            retries += 1
-        except Exception as e:
-            logger.error(f"Unexpected error: {str(e)}", exc_info=True)
-            retries += 1
-            time.sleep(1)
-    
-
-
-
 if __name__ == "__main__":
 #     dids = [
 #     "web_ff477c2b6aad4583adc49df4db056a3f",
