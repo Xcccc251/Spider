@@ -245,7 +245,7 @@ def get_new_did():
                 
             page.clear_cache()
             page.get("https://m.kuaishou.com/")
-            time.sleep(3)
+            time.sleep(5)
             page.get("https://m.kuaishou.com/")
 
             cookies = page.cookies()
@@ -267,14 +267,22 @@ def get_new_did():
 class FIFOProcessor:
     def __init__(self):
         self.did_queue = Queue()
+        self.did_wait_queue = Queue()
     
     def add_did(self,did):
-        self.did_queue.put(did)
         logger.info(f"did: {did} 添加到队列,当前队列大小：{self.did_queue.qsize()}")
-
+        self.did_queue.put(did)
+    
     def pop_did(self):
         did = self.did_queue.get()
-        time.sleep(5)
         logger.info(f"did: {did} 从队列中取出,当前队列大小：{self.did_queue.qsize()}")
         return did
+
+    def add_did_ex(self,did_ex):
+        self.did_wait_queue.put(did_ex)
+
+
+    def pop_did_ex(self):
+        did_ex = self.did_wait_queue.get()
+        return did_ex
     

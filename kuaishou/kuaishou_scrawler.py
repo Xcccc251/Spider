@@ -127,7 +127,7 @@ def get_posts_by_kuaishou_id(kuaishou_id,cur_did):
     p = 1
     pcursor = "0"
     bad_times = 0
-    while len(post_list) < 500 and p < 26:
+    while len(post_list) < 500 and p < 36:
         p += 1
         print(f"time:{p}")
         retries = 0
@@ -258,6 +258,11 @@ query visionProfilePhotoList($pcursor: String, $userId: String, $page: String, $
                     bad_times += 1
                     if bad_times >= 3:
                         logger.info("连续3次请求失败，刷新did......")
+                        # did_ex = {
+                        #     "did": did,
+                        #     "ex": int(time.time()) + 600
+                        # }
+                        # DID_QUEUE.add_did_ex(did_ex)
                         did = DID_QUEUE.pop_did()
                         bad_times = 0
                     retries += 1
@@ -421,7 +426,7 @@ query visionProfilePhotoList($pcursor: String, $userId: String, $page: String, $
             }
                 
 
-            cookies['did'] = "web_bf308f91b4208bae98e0b611ace12284"
+            cookies['did'] = "web_a30d6f7ca18bcb015b5c7496ba0b66f7"
             response = requests.post(url, json=json, proxies=proxies, cookies=cookies, headers=headers, timeout=4)
             print(response.json()["data"]["visionProfilePhotoList"]["feeds"][0]["photo"])
             logger.info(f"Response status code: {response.status_code}")
@@ -576,12 +581,27 @@ def update_did():
 
 DID_QUEUE = FIFOProcessor()
 
+def wait_did():
+    logger.info("Kuaishou等待did线程启动")
+    while not STOP_THREAD:
+        did_ex = DID_QUEUE.pop_did_ex()
+        if did_ex["ex"] < int(time.time()):
+            did = did_ex["did"]
+            logger.info(f"{did}准备就绪 ......")
+            DID_QUEUE.add_did(did)
+        else:
+            DID_QUEUE.add_did_ex(did_ex)
+
 def update_did_v2():
     logger.info("Kuaishou爬虫did更新线程启动")
     while not STOP_THREAD:
         did = get_new_did()
-        DID_QUEUE.add_did(did)
-        time.sleep(8)
+        did_ex = {
+            "did": did,
+            "ex": int(time.time()) + 300,
+        }
+        DID_QUEUE.add_did_ex(did_ex)
+        time.sleep(5)
         
 
 
@@ -594,6 +614,9 @@ def thread_update():
 
     update_did_thread = threading.Thread(target=update_did_v2,daemon=True)
     update_did_thread.start()
+
+    wait_did_thread = threading.Thread(target=wait_did,daemon=True)
+    wait_did_thread.start()
 
     thread_insert_to_trino_thread = threading.Thread(target=thread_insert_to_trino, daemon=True)
     thread_insert_to_trino_thread.start()
@@ -854,6 +877,7 @@ def task_keyword_list_kuaishou_full_update():
     while len(keyword_list) > 0:
         print(keyword_list)
         for row in keyword_list:
+            time.sleep(480)
             keyword = row["keyword"]
             THIS_UPDATE_KEYWORD_NUM_KS += 1
             THIS_UPDATE_KEYWORDS.append(keyword)
@@ -1129,11 +1153,62 @@ def request_get_did():
 
 
 if __name__ == "__main__":
+#     dids = [
+#     "web_ff477c2b6aad4583adc49df4db056a3f",
+#     "web_e7b920c366f5b9c76e23c2aab9561a84",
+#     "web_7b96adcfb9bfdab969b1537138dc5888",
+#     "web_ac580070bc8805e4cbe9c6345e56324c",
+#     "web_db9f84d620182c98e8f7b5967e1e3698",
+#     "web_9d2529eefa41c93b15dcafe917fc28c4",
+#     "web_cea87480a3ade6ee35aba93b9ebcd6d8",
+#     "web_6ee1bf9c4c1c3c62b707663f27f7b201",
+#     "web_aa2de45d27b6131c13bb2044177cdf42",
+#     "web_897704173606fd82fd60b1be13dabfc0",
+#     "web_34f493b8b1f3b1bd7f275cb4f4da9e24",
+#     "web_5b3cbdc5e9f726454fe3d812518712ad",
+#     "web_107352185a0d964aa1dc1b63e90d8861",
+#     "web_b64669970ebe05c503737e211027d3fc",
+#     "web_2b16ed9f7cb9a100ed2d574f4c57822f",
+#     "web_36cdfe1c821523ddbdb393e8ca024907",
+#     "web_012d7ed0bd39c37c90bc2b9ccb3a0ad6",
+#     "web_86d232ed2f39e008b9937c58cb1798f1",
+#     "web_94c1cc991128a576207c21efd15c408e",
+#     "web_c9e7c16f1820bb5f1edaa91e0ab4d55f",
+#     "web_a1db21a732104c46be64a2ca407417c9",
+#     "web_ee673c4a1be484d7106a200aeab5de27",
+#     "web_17637759f276cd2edacc6376ce24b448",
+#     "web_8ac9efc81263e0830aeb4c05cff853c3",
+#     "web_44088e41ba47f228c7094b8062d1c587",
+#     "web_0d554f9cefce0f8fe85021f105ca7a67",
+#     "web_e784093bc6fc4bcf0454de9438e33a01",
+#     "web_eb45c9205e99770521cc7c1617408b6b",
+#     "web_793764b0e0fa6d06ce4f1ab1e8e10f99",
+#     "web_b9c8c756e664613feff94b80fb5f2b96",
+#     "web_5ed6b1e683d5f72567afe5e65b24f1fd",
+#     "web_77be08e59ceb25cd7966d95292994b9b",
+#     "web_8e362a854a7a4f40fc50f93c4fd2324d",
+#     "web_3e31d874535bac4cabc799bc07ecb76c",
+#     "web_d884c9a0c604a5297721059417ae8c76",
+#     "web_f96b25ea018a54f9fb04c05edce56fac",
+#     "web_7c4204ac10a6a2f4c57a0baa9404b028",
+#     "web_d4a1cec723231ddab05b1a755771a421",
+#     "web_eeefa085176e617b2fd99b074e1b40df",
+#     "web_f6633c742d999f7353f5bc3659c937e5",
+#     "web_12102a35348e1ea3f44f5c33f7947222",
+#     "web_3efa3f08d62474f6f13a54ce7352d74f",
+#     "web_3f1a80402fe3d768ca81986a574f3c9d",
+#     "web_452071f5f668976ef44f8c0ed47a36c1",
+#     "web_fd4b1aaa3bc2f6a8e1e29f731ca914e5",
+#     "web_4d8cda87530ee13daf3fd394f0de837f",
+#     "web_8b12ae3200c377ae3026996bbdd5ec73"
+# ]
+#     for did in dids:
+#         DID_QUEUE.add_did(did)
     # print(request_get_did())
-    # task_kuaishou(time.perf_counter())
+    task_kuaishou(time.perf_counter())
     # get_new_did_v2()
     # get_top100_authors_by_keyword("无畏")
-    get_posts_by_kuaishou_id_v2()
+    # get_posts_by_kuaishou_id_v2()
     # get_posts_by_kuaishou_id_v2()
 
     # get_posts_by_kuaishou_id("3xny34k4qqubpgu")
