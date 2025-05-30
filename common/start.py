@@ -46,7 +46,7 @@ PROXY_API_PARAMS = {
 PROXY_API_PARAMS_KS = {
     "key": "0k84pwav",
     "pattern": "json",
-    "count": 8,
+    "count": 10,
     "need": 1100,
     "mr": 1,
     "protocol": 1,
