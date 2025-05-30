@@ -581,7 +581,7 @@ def update_did_v2():
             "ex": int(time.time()) + 300,
         }
         DID_QUEUE.add_did_ex(did_ex)
-        time.sleep(5)
+        time.sleep(4)
     logger.info("Kuaishou爬虫did更新线程关闭")
         
 
@@ -858,7 +858,7 @@ def task_keyword_list_kuaishou_full_update():
     while len(keyword_list) > 0:
         print(keyword_list)
         for row in keyword_list:
-            time.sleep(480)
+            time.sleep(700)
             keyword = row["keyword"]
             THIS_UPDATE_KEYWORD_NUM_KS += 1
             THIS_UPDATE_KEYWORDS.append(keyword)
@@ -887,7 +887,7 @@ def task_keyword_list_kuaishou_full_update():
                 author['index'] = index
                 index = index + 1
 
-            with ThreadPoolExecutor(max_workers=5) as executor:
+            with ThreadPoolExecutor(max_workers=4) as executor:
                 futures = [executor.submit(task_author, author,len(need_author_list),keyword) for author in need_author_list]
                 
             start_time = time.time()
