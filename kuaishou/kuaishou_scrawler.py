@@ -879,7 +879,7 @@ def task_keyword_list_kuaishou_full_update():
     while len(keyword_list) > 0:
         print(keyword_list)
         for row in keyword_list:
-            time.sleep(360)
+            time.sleep(480)
             keyword = row["keyword"]
             THIS_UPDATE_KEYWORD_NUM_KS += 1
             THIS_UPDATE_KEYWORDS.append(keyword)
