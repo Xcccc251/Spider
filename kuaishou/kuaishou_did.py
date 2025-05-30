@@ -207,13 +207,8 @@ def get_random_did():
 
 
 
-# proxy = get_random_proxy_ks()
-# logger.info(f"Using proxy: {proxy}")
-# proxy_url = f"http://{proxy['ip']}:{proxy['port']}"
-COOKIES = 'kpf=PC_WEB; clientid=3; didv=1746698858104; kwpsecproductname=PCLive; kwfv1=PnGU+9+Y8008S+nH0U+0mjPf8fP08f+98f+nLlwnrIP9P9G98YPf8jPBQSweS0+nr9G0mD8B+fP/L98/qlPe4f8ecM8ecA+/pYPn+0G9Hl+9P7P/8jw/zDwBcEwnGMwePA8/SS8/8jw/ql+fLEPeGhw/r9+ApDP0SfPnHhGnbYPnG=; _bl_uid=8tm4OaUgu08wn5gaFkXtq3hlqbdn; userId=3707378086; kuaishou.server.webday7_st=ChprdWFpc2hvdS5zZXJ2ZXIud2ViZGF5Ny5zdBKwAYWmakoUtiSlBqIphWvcshKYL6zX9aEmSoAVGTI6aRasO-HAulX92Ttb8RLK2e2fbdYpmsbZr74QIo46f9jCN_7Roc-sXEZewDGpJwz5jJ3Ze5r4flI9IsxZ7_0Uscil_-NliniZ3sgShBJvbisMEMy1u2_w4RepGpqekOruEf2_844YPeDvATVStLPQtN-YsBJ1DP4KKkUrddVOhpCh5JwFBnoxBrvNHZg8HtZLXenNGhJMg8a21uCwhwxScQ4lMeUhFTYiIOH1Og-cdwQQUX-niTQWWmh8KYEd-hUqXpu_eOicNw8nKAUwAQ; kuaishou.server.webday7_ph=326f66847d37cec00a33a5eba0285899aee2; kpn=KUAISHOU_VISION; path=/; domain=.kuaishou.com;'
 co = ChromiumOptions()
 co.headless()
-# co.set_proxy(proxy_url)
 co.set_argument('--no-sandbox')  # 无沙盒模式
 co.set_argument('--disable-gpu')
 co.set_argument('--disable-dev-shm-usage')
@@ -225,24 +220,10 @@ co.set_argument('--charset=UTF-8')  # 设置编码为 UTF-8
 co.incognito(True)
 page = ChromiumPage(addr_or_opts=co)
 def get_new_did():
+    global page
     retries = 0
     while retries < 3:
-        try:
-
-            # co = ChromiumOptions().auto_port()
-            # # co.headless()
-            # co.set_proxy(proxy_url)
-            # co.set_argument('--no-sandbox')  # 无沙盒模式
-            # co.set_argument('--disable-gpu')
-            # co.set_argument('--headless=new')  # 无界面系统添加
-            # co.set_argument("--disable-blink-features=AutomationControlled")
-            # co.set_user_agent(
-            #         'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/127.0.0.0 Safari/537.36')
-            # co.set_argument('--charset=UTF-8')  # 设置编码为 UTF-8
-            # co.incognito(True)
-            # page = ChromiumPage(addr_or_opts=co)
-            # page.set.cookies(cookies)
-                
+        try:              
             page.clear_cache()
             page.get("https://m.kuaishou.com/")
             time.sleep(5)
@@ -259,8 +240,12 @@ def get_new_did():
             return ""
         except  Exception as e:
             logger.error(f"Error: {e}")
+            page.close()
+            page.quit()
+            page = ChromiumPage(addr_or_opts=co)
             retries += 1
             time.sleep(1)
+    
 
 
 

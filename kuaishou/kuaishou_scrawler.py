@@ -587,6 +587,8 @@ def wait_did():
         did_ex = DID_QUEUE.pop_did_ex()
         if did_ex["ex"] < int(time.time()):
             did = did_ex["did"]
+            if did is None or did == "":
+                continue
             logger.info(f"{did}准备就绪 ......")
             DID_QUEUE.add_did(did)
         else:
@@ -877,7 +879,7 @@ def task_keyword_list_kuaishou_full_update():
     while len(keyword_list) > 0:
         print(keyword_list)
         for row in keyword_list:
-            time.sleep(480)
+            time.sleep(360)
             keyword = row["keyword"]
             THIS_UPDATE_KEYWORD_NUM_KS += 1
             THIS_UPDATE_KEYWORDS.append(keyword)
