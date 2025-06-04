@@ -367,12 +367,12 @@ def insert_douyin_video_details(video_details, user_detail):
 
 
 def insert_kuaishou_user_detail(user_detail):
-    gender = "unknown"
-    if user_detail["gender"] == 'M':
-        gender = "男"
-    elif user_detail["gender"] == 'F':
-        gender = "女"
     try:
+        gender = "unknown"
+        if user_detail["gender"] == 'M':
+            gender = "男"
+        elif user_detail["gender"] == 'F':
+            gender = "女"
         sql = f"""
             INSERT INTO iceberg.dap_dw.koc_creators
             VALUES
@@ -403,15 +403,15 @@ def insert_kuaishou_user_detail(user_detail):
         return
 
 def insert_kuaishou_video_details(video_details, user_detail):
-    gender = "unknown"
-    if user_detail["gender"] == 'M':
-        gender = "男"
-    elif user_detail["gender"] == 'F':
-        gender = "女"
     value_list = []
     batch_size = 600
     total_videos = len(video_details)
     try:
+        gender = "unknown"
+        if user_detail["gender"] == 'M':
+            gender = "男"
+        elif user_detail["gender"] == 'F':
+            gender = "女"
         for i, video_detail in enumerate(video_details, 1):
             value = f"""
                 (

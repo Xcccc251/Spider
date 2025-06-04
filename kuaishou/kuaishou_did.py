@@ -207,7 +207,7 @@ def get_random_did():
 
 
 
-co = ChromiumOptions()
+co = ChromiumOptions().auto_port()
 co.headless()
 co.set_argument('--no-sandbox')  # 无沙盒模式
 co.set_argument('--disable-gpu')
@@ -228,10 +228,7 @@ def get_new_did():
             page.get("https://m.kuaishou.com/")
             time.sleep(5)
             page.get("https://m.kuaishou.com/")
-
             cookies = page.cookies()
-            # page.close()
-            # page.quit()
 
             for data in cookies:
                 if data['name'] == 'did':
@@ -240,8 +237,13 @@ def get_new_did():
             return ""
         except  Exception as e:
             logger.error(f"Error: {e}")
-            page.close()
-            page.quit()
+
+            try:
+                page.close()
+                page.quit()
+            except Exception as e:
+                logger.error(f"Error: {e}")
+                
             page = ChromiumPage(addr_or_opts=co)
             retries += 1
             time.sleep(1)

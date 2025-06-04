@@ -575,7 +575,10 @@ def wait_did():
 def update_did_v2():
     logger.info("Kuaishou爬虫did更新线程启动")
     while not STOP_THREAD:
-        did = get_new_did()
+        try:
+            did = get_new_did()
+        except  Exception as e:
+            logger.error(f"获取did时出错: {e}")
         did_ex = {
             "did": did,
             "ex": int(time.time()) + 300,
@@ -1059,8 +1062,11 @@ def task_kuaishou(now):
         print(message)
         feishu_api.sendToFeishu(message)
     finally:
-        page.close()
-        page.quit()
+        try:
+            page.close()
+            page.quit()
+        except Exception as e:
+            print(e)
         STOP_THREAD = True
 
 if __name__ == "__main__":
