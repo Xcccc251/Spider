@@ -578,6 +578,7 @@ def update_did_v2():
         try:
             did = get_new_did()
         except  Exception as e:
+            logger.error(f"Error Type: {type(e).__name__}")
             logger.error(f"获取did时出错: {e}")
         did_ex = {
             "did": did,

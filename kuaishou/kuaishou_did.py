@@ -236,15 +236,17 @@ def get_new_did():
                     return data['value']
             return ""
         except  Exception as e:
+            logger.error(f"Error Type: {type(e).__name__}")
             logger.error(f"Error: {e}")
-
             try:
                 page.close()
                 page.quit()
             except Exception as e:
+                logger.error(f"Error Type: {type(e).__name__}")
                 logger.error(f"Error: {e}")
-                
+
             page = ChromiumPage(addr_or_opts=co)
+            logger.info("已重新连接浏览器......")
             retries += 1
             time.sleep(1)
     
