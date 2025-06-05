@@ -17,10 +17,19 @@ RUN apt-get update && apt-get install -y \
     fonts-noto-cjk \
     && rm -rf /var/lib/apt/lists/*
 
+# 安装Node.js（当前LTS版本）
+RUN apt-get update && apt-get install -y \
+    curl \
+    && curl -fsSL https://deb.nodesource.com/setup_20.x | bash - \
+    && apt-get install -y nodejs \
+    && rm -rf /var/lib/apt/lists/*
 
-COPY requirements.txt .
+COPY requirements.txt package*.json ./
+
 RUN pip install --progress-bar off -U pip setuptools wheel -i https://pypi.tuna.tsinghua.edu.cn/simple --timeout 60
 RUN pip install --progress-bar off --no-cache-dir -r requirements.txt -i https://pypi.tuna.tsinghua.edu.cn/simple --timeout 180
+
+RUN npm install
 
 COPY . .
 

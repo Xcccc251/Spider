@@ -257,6 +257,9 @@ class FIFOProcessor:
     def __init__(self):
         self.did_queue = Queue()
         self.did_wait_queue = Queue()
+
+    def get_size(self):
+        return self.did_queue.qsize()
     
     def add_did(self,did):
         logger.info(f"did: {did} 添加到队列,当前队列大小：{self.did_queue.qsize()}")

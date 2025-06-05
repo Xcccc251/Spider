@@ -9,6 +9,7 @@ bilibili_sheet_keyword_list: '3fd0be'
 douyin_sheet_up_list: 'i1PSbV'
 douyin_sheet_keyword_list: 'XDIbV1'
 kuaishou_sheet_keyword_list: '3c5lV4'
+xiaohongshu_sheet_keyword_list: 'guFOWm'
 
 
 redis:
