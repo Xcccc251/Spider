@@ -460,6 +460,43 @@ def insert_kuaishou_video_details(video_details, user_detail):
         print(f"上传数据库出错:{e}")
         return
 
+def insert_xiaohongshu_user_detail(user_detail):
+    try:
+        gender = "unknown"
+        if user_detail["gender"] == 'female':
+            gender = "男"
+        elif user_detail["gender"] == 'male':
+            gender = "女"
+        sql = f"""
+            INSERT INTO iceberg.dap_dw.koc_creators
+            VALUES
+            ('{str(datetime.now().date())}',
+            'xiaohongshu',
+            '{user_detail["user_id"]}',
+            '{user_detail["nickname"].replace("'", "''")}',
+            '{user_detail["home_url"].replace("'", "''")}',
+            '{user_detail["avatar"].replace("'", "''")}',
+            '',
+            '{user_detail["ip_location"]}',
+            '{user_detail["fans"]}',
+            '',
+            '',
+            '{gender}',
+            '{user_detail["register_time"]}',
+            DATE_TRUNC('second',CURRENT_TIMESTAMP),
+            DATE_TRUNC('second',CURRENT_TIMESTAMP),
+            '{user_detail["tags"].replace("'", "''")}',
+            '',
+            ''
+            )
+        """
+        # presto_t.run_sync(sql, False, 'trino')
+        run_sql_sync(sql)
+    except Exception as e:
+        print(f"上传数据库出错:{e}")
+        return
+
+
 def get_creators_by_dt_bilibili():
     creator_id_list = []
     sql = f"""
@@ -471,11 +508,11 @@ def get_creators_by_dt_bilibili():
         creator_id_list.append(row[0])
     return creator_id_list
 
-def get_creators_by_dt_douyin():
+def get_creators_by_dt_media(media):
     creator_id_list = []
     sql = f"""
         select creator_id from iceberg.dap_dw.koc_creators
-        where dt = '{get_dt()}' and media = 'douyin'
+        where dt = '{get_dt()}' and media = '{media}'
     """
     rows = run_sql(sql)
     if rows is None:
@@ -483,20 +520,6 @@ def get_creators_by_dt_douyin():
     for row in rows:
         creator_id_list.append(row[0])
     return creator_id_list
-
-def get_creators_by_dt_kuaishou():
-    creator_id_list = []
-    sql = f"""
-        select creator_id from iceberg.dap_dw.koc_creators
-        where dt = '{get_dt()}' and media = 'kuaishou'
-    """
-    rows = run_sql(sql)
-    if rows is None:
-        return creator_id_list
-    for row in rows:
-        creator_id_list.append(row[0])
-    return creator_id_list
-
 
 def is_added_by_mid(mid):
     presto_t = Presto()

@@ -20,7 +20,7 @@ from common import feishu_api
 from common.oss import OSSManager, get_token
 from common.start import get_random_proxy, logger, add_proxy_to_blacklist, config, THIS_UPDATE_TIME
 
-from common.trino_client import get_creators_by_dt_douyin, get_previous_day_update_creators_by_media, get_tags_by_id_and_media, insert_douyin_user_detail, insert_douyin_video_details, insert_success_log_by_media, update_tags_by_id_and_media
+from common.trino_client import get_creators_by_dt_douyin, get_creators_by_dt_media, get_previous_day_update_creators_by_media, get_tags_by_id_and_media, insert_douyin_user_detail, insert_douyin_video_details, insert_success_log_by_media, update_tags_by_id_and_media
 from douyin.utils import BogusManager
 
 DEFAULT_PARAMS = {
@@ -808,7 +808,7 @@ def thread_insert_to_trino():
 def get_authors_douyin(authors):
     need_author_list = []
     not_need_author_list = []
-    creator_id_list = get_creators_by_dt_douyin()
+    creator_id_list = get_creators_by_dt_media("douyin")
     for author in authors:
         if str(author["sec_uid"]) in creator_id_list:
             not_need_author_list.append(author)
@@ -1139,11 +1139,35 @@ def task_douyin(now):
     finally:
         STOP_THREAD = True
 
+
+def get_video_detail():
+    retries = 0
+    while retries < 3:
+        proxy = get_random_proxy()
+        logger.info(f"Using proxy: {proxy}")
+        try:
+            proxy_url = f"http://{proxy['ip']}:{proxy['port']}"
+            proxies = {'http': proxy_url, 'https': proxy_url}
+            api = "/aweme/v1/play/?aweme_id=7505719464839662907& HTTP/2"
+            url = "https://api-hl.amemv.com"
+            headers = {
+
+                "X-Tt-Dt": "AAATKP4WRZUKJVEZIAVQIIMXMUC63GWMAP5KVOFAK4OY5DFF5HFVXI33GJP27QTTXGYEBMTSREIYUIHFODGU4X7N5T3ITAEEGL6RUG5VNHKQENA5WBFBR3YBZLLVE",
+                "X-Common-Params-V2" : "ac=wifi&aid=1128&appTheme=light&app_name=aweme&app_type=normal&cdid=84b4bc17-c80e-409d-9a5b-d8e1548a805b&channel=ali_1128_64&cpu_support64=true&device_brand=samsung&device_id=529294601252441&device_platform=android&device_type=SM-G9910&dpi=480&host_abi=arm64-v8a&iid=2569988447928768&is_android_pad=0&is_guest_mode=0&language=zh&manifest_version_code=270801&minor_status=0&os=android&os_api=32&os_version=12&resolution=1440*2560&ssmix=a&update_version_code=27809900&version_code=270800&version_name=27.8.0",
+                "X-Medusa": "zjhBaPpU1AT5ShvzKOxcDQSAOE5jUHZ1H5zSldqsNOURCFX2f93m0sH3A33bJkhq2QLFjGzvhQX/bEwj+WyPjt7RWWm7m8s/dYwbK4yJ+oD6KPaVwK58KRWvRXvDsG9KAa6vnFS28ytCgQUozrEbz54ypvGP4O0TeFO0OQI+Pl96TKaiSe7ix9GLoJseiilG2SWBryAdMYmrV8kGAIOe2Jy/WVvtea/MC8mrsTSrxtq/TvjxmjKDYfdn0iBLt61Cvi7RseUIAKpjW/Hm+nbaAP4EdzXYTtcMkfDWSh+mMLu1pSJhbNhmf1BS4X8PWoXZiqQhtLSHmMN6ETM+E9DbEUkJDfuXwRSDggyqpHs2noE7chYhXNV+X0YQ1GNiPuQgJHnsW/42NBYnDEsbuodgKEmEZavmBzftqUosmCy7txZFSO+z0WD1Jqm9lhlQ1p40rBMv+48wdM5m/BE09wUR97RCwIHeGS4n6PwZpz5Ldzy4FnWwJA24n3EhnibTr6uvZ+xRRXXGpFTkK00r+Qps431U7VdFDI5V4+OWQMZKBSiAJYDClItVPgzRu0gP8r29RBOuuG0XVVAmWL3pQffgY54W2bIhY3f8ny7yuMBcEmKSIgXGp+92aPxRIgp/vzI4+ZBkWYfxAwPKypOaW6shimyMsSpbvG47sHZejMgppKtVmSlMr14cyywiLLvALhBxD22kcpjcvpqppTqB97YOXF7+KTjOwFp0YJNHwDJkp/1dPL8UNOOojZCE2FCnWx2BvwQkR2NfN7ywJnDLjy9pijceZTEqhzyEN7V99ii2JgJiqCZzWE2892wLIixtZZAt+ILM47W4qAt40jfLbAV8b14hdFSdzn+3c3Rrycx7xCskFdhCJCCi7xFSNtLp+EjJfYamyu1hr6nFbxvE7K/gTwyUq9r7V0rP6Sc5+iai5Q9VlDlUczX2LSo92Vzgcf0znCTTk3qkkm/NT55HPYUJy/wU2uQSJVmZ9x+39nRvFXIIRClQ1+w=",
+                "User-Agent": "com.ss.android.ugc.aweme/270801 (Linux; U; Android 12; zh_CN; SM-G9910; Build/W528JS; Cronet/TTNetVersion:eb99db8f 2023-11-08 QuicVersion:43f5661a 2023-09-26)",
+                "Cookie" : "passport_csrf_token=a2f549ee4f01aa3f955c9f55c3c7204d; passport_csrf_token_default=a2f549ee4f01aa3f955c9f55c3c7204d; store-region=cn-sh; store-region-src=did; install_id=2569988447928768; ttreq=1$55bebb9a0d25b7bac251c6a066c0ef07f103c569; odin_tt=4b4c67834e3ab4f9039ddaaa8cf79aae506bdbbb5ee109b8955514276e8305095e6eec168ee6c32924a98e81089a4ba013d6608bcbba0d9d1a8323acc19763ddd66ae97ea04fe38671e4e6d159759408"
+            }
+            response = requests.get(url + api, headers=headers, proxies=proxies, timeout=10)
+            print(response.text)
+            print(response.status_code)
+            print(response.json())
+            return 
+        except Exception as e:
+            logger.error(f"Error occurred: {e}")
+            retries += 1
+            
 if __name__ == "__main__":
-    # thread_update()
-    # time.sleep()
-    # get_douyin_user_info_v2("MS4wLjABAAAA8bLgNIee0dB6PbeWQhufidvPeUYFBO5YZcafFrrGs-yZwcM1Cl7aNNl9OBIHLQfR")
-    task_douyin(time.perf_counter())
-    # get_play_count_by_aweme_id("1")
+    get_video_detail()
 
 
