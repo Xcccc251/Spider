@@ -20,7 +20,7 @@ from common import feishu_api
 from common.oss import OSSManager, get_token
 from common.start import get_random_proxy, logger, add_proxy_to_blacklist, config, THIS_UPDATE_TIME
 
-from common.trino_client import get_creators_by_dt_douyin, get_creators_by_dt_media, get_previous_day_update_creators_by_media, get_tags_by_id_and_media, insert_douyin_user_detail, insert_douyin_video_details, insert_success_log_by_media, update_tags_by_id_and_media
+from common.trino_client import  get_creators_by_dt_media, get_previous_day_update_creators_by_media, get_tags_by_id_and_media, insert_douyin_user_detail, insert_douyin_video_details, insert_success_log_by_media, update_tags_by_id_and_media
 from douyin.utils import BogusManager
 
 DEFAULT_PARAMS = {
@@ -1168,6 +1168,7 @@ def get_video_detail():
             retries += 1
             
 if __name__ == "__main__":
-    get_video_detail()
+    # get_video_detail()
+    print(1)
 
 
