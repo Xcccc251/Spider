@@ -18,6 +18,8 @@ from common.oss import OSSManager,get_token
 from common.redis_util import set_proxies, get_proxies, get_lock, release_lock, delete_lock, get_trino_lock
 
 
+INSERT_TRINO_LOCK = threading.Lock()
+
 # 创建日志目录
 LOG_DIR = "./data/bilibili-scrawler/logs"
 

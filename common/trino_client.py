@@ -336,7 +336,7 @@ def insert_douyin_video_details(video_details, user_detail):
                 '0',
                 '0',
                 '',
-                '',
+                '{user_detail["ip_location"]}',
                 '{user_detail["follower_count"]}',
                 '',
                 '',
@@ -487,11 +487,69 @@ def insert_xiaohongshu_user_detail(user_detail):
             DATE_TRUNC('second',CURRENT_TIMESTAMP),
             '{user_detail["tags"].replace("'", "''")}',
             '',
-            ''
+            '{user_detail["origin_id"]}'
             )
         """
         # presto_t.run_sync(sql, False, 'trino')
         run_sql_sync(sql)
+    except Exception as e:
+        print(f"上传数据库出错:{e}")
+        return
+
+def insert_xiaohongshu_video_details(video_details, user_detail):
+    value_list = []
+    batch_size = 600
+    total_videos = len(video_details)
+    try:
+        gender = "unknown"
+        if user_detail["gender"] == 'female':
+            gender = "男"
+        elif user_detail["gender"] == 'male':
+            gender = "女"
+        for i, video_detail in enumerate(video_details, 1):
+            value = f"""
+                (
+                '{str(datetime.now().date())}',
+                'xiaohongshu',
+                '{user_detail["user_id"]}',
+                '{video_detail["note_id"]}',
+                '{video_detail["title"].replace("'", "''")}',
+                '{video_detail["note_url"].replace("'", "''")}',
+                '0',
+                '{video_detail["like_count"]}',
+                '{video_detail["share_count"]}',
+                '{video_detail["comment_count"]}',
+                '0',
+                '0',
+                '{video_detail["collect_count"]}',
+                '0',
+                '0',
+                '',
+                '{user_detail["ip_location"]}',
+                '{user_detail["fans"]}',
+                '',
+                '',
+                '{gender}',
+                '{video_detail["create_time"]}',
+                DATE_TRUNC('second',CURRENT_TIMESTAMP),
+                DATE_TRUNC('second',CURRENT_TIMESTAMP),
+                '{video_detail["tags"].replace("'", "''")}',
+                '{video_detail["duration"]}',
+                '{user_detail["origin_id"]}'
+                )
+            """
+            value_list.append(value)
+
+
+            if i % batch_size == 0 or i == total_videos:
+                sql = f"""
+                    INSERT INTO iceberg.dap_dw.koc_posts
+                    VALUES
+                    {",".join(value_list)}
+                """
+                # presto_t.run_sync(sql, False, 'trino')
+                run_sql_sync(sql)
+                value_list = []  # 清空当前批次
     except Exception as e:
         print(f"上传数据库出错:{e}")
         return

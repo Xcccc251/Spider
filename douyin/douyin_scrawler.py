@@ -18,7 +18,7 @@ from requests.exceptions import ProxyError, Timeout, SSLError
 
 from common import feishu_api
 from common.oss import OSSManager, get_token
-from common.start import get_random_proxy, logger, add_proxy_to_blacklist, config, THIS_UPDATE_TIME
+from common.start import INSERT_TRINO_LOCK, get_random_proxy, logger, add_proxy_to_blacklist, config, THIS_UPDATE_TIME
 
 from common.trino_client import  get_creators_by_dt_media, get_previous_day_update_creators_by_media, get_tags_by_id_and_media, insert_douyin_user_detail, insert_douyin_video_details, insert_success_log_by_media, update_tags_by_id_and_media
 from douyin.utils import BogusManager
@@ -785,20 +785,21 @@ def thread_insert_to_trino():
         with INSERT_LOCK:
             for item in detail:
                 try:
-                    logger.info(f"第{item['index']}个作者 正在上传数据库......")
-                    user_detail = item["user_detail"]
-                    video_details = item["video_details"]
+                    with INSERT_TRINO_LOCK:
+                        logger.info(f"第{item['index']}个作者 正在上传数据库......")
+                        user_detail = item["user_detail"]
+                        video_details = item["video_details"]
 
-                    if user_detail == {}:
-                        continue
-                    logger.info(f"第{item['index']}个作者 正在上传用户详细......")
-                    insert_douyin_user_detail(user_detail)
+                        if user_detail == {}:
+                            continue
+                        logger.info(f"第{item['index']}个作者 正在上传用户详细......")
+                        insert_douyin_user_detail(user_detail)
 
-                    if video_details == []:
-                        continue
-                    logger.info(f"第{item['index']}个作者 正在上传视频详细......")
-                    insert_douyin_video_details(video_details, user_detail)
-                    logger.info(f"第{item['index']}个作者 上传完成")
+                        if video_details == []:
+                            continue
+                        logger.info(f"第{item['index']}个作者 正在上传视频详细......")
+                        insert_douyin_video_details(video_details, user_detail)
+                        logger.info(f"第{item['index']}个作者 上传完成")
                 except  Exception as e:
                     logger.error(f"Unexpected error: {str(e)}", exc_info=True)
                     continue
@@ -1169,6 +1170,6 @@ def get_video_detail():
             
 if __name__ == "__main__":
     # get_video_detail()
-    print(1)
+    task_douyin(time.perf_counter())
 
 
