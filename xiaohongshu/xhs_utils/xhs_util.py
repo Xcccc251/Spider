@@ -2,6 +2,12 @@ import json
 import math
 import random
 import execjs
+import os 
+import sys 
+# 获取当前文件所在目录的父目录（即项目根目录）
+project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+if project_root not in sys.path:
+    sys.path.append(project_root)
 from xhs_utils.cookie_util import trans_cookies
 
 try:
