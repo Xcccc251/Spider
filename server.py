@@ -129,11 +129,12 @@ async def invoke_api(request: Request):
     LOCK  = True
 
     now = time.perf_counter()
-    await bilibili_script(now)
-    now = time.perf_counter()
-    await douyin_script(now)
-    now = time.perf_counter()
-    await kuaishou_script(now)
+    await asyncio.gather(
+        bilibili_script(now),
+        douyin_script(now),
+        kuaishou_script(now),
+    )
+
     now = time.perf_counter()
     await xiaohongshu_script(now)
     LOCK = False
