@@ -21,7 +21,7 @@ from requests.exceptions import ProxyError, Timeout, SSLError
 import common.feishu_api as feishu_api
 from common.feishu_api import get_keyword_list_by_range_kuaishou
 from kuaishou.kuaishou_did import FIFOProcessor, add_did_to_cd, get_dids, get_new_did, get_random_did,page
-from common.start import INSERT_TRINO_LOCK, THIS_UPDATE_TIME, logger, config, get_random_proxy_ks
+from common.start import INSERT_TRINO_LOCK, THIS_UPDATE_TIME, kuaishou_logger, config, get_random_proxy_ks
 from common.trino_client import get_creators_by_dt_media, get_tags_by_id_and_media, insert_kuaishou_user_detail, insert_kuaishou_video_details, insert_success_log_by_media, update_tags_by_id_and_media
 
 
@@ -45,7 +45,7 @@ def get_top100_posts_by_keyword(keyword):
         retries = 0
         while retries < 6:
             proxy = get_random_proxy_ks()
-            logger.info(f"Using proxy: {proxy}")
+            kuaishou_logger.info(f"Using proxy: {proxy}")
             try:
                 proxy_url = f"http://{proxy['ip']}:{proxy['port']}"
                 proxies = {'http': proxy_url, 'https': proxy_url}
@@ -68,7 +68,7 @@ def get_top100_posts_by_keyword(keyword):
                 # headers["Cookie"] = "kpf=PC_WEB; clientid=3; didv=1746698858104; kwpsecproductname=PCLive; kwfv1=PnGU+9+Y8008S+nH0U+0mjPf8fP08f+98f+nLlwnrIP9P9G98YPf8jPBQSweS0+nr9G0mD8B+fP/L98/qlPe4f8ecM8ecA+/pYPn+0G9Hl+9P7P/8jw/zDwBcEwnGMwePA8/SS8/8jw/ql+fLEPeGhw/r9+ApDP0SfPnHhGnbYPnG=; _bl_uid=8tm4OaUgu08wn5gaFkXtq3hlqbdn; did=web_8256600ab812572492e8d1e8b28ae55b; ktrace-context=1|MS43NjQ1ODM2OTgyODY2OTgyLjY5NzcyNzU1LjE3NDg1MDI3MzUzMzUuMTE3MjkxOQ==|MS43NjQ1ODM2OTgyODY2OTgyLjM2NDQxNzEyLjE3NDg1MDI3MzUzMzUuMTE3MjkyMA==|0|graphql-server|webservice|false|NA; userId=3707378086; kuaishou.server.webday7_st=ChprdWFpc2hvdS5zZXJ2ZXIud2ViZGF5Ny5zdBKwAQBRz8pRbabg8jhqQqKIh_jKvzz-YvYTGAtJSxXM2P5jjQT1FHlEqv0LT9O4mm_ast4AvKTqc_8rvLz1bL_snQdy6bIxbhnWMji4tUSEsAZSaJqumPWlkhOpMoLccqp7fHFKDrB-LH4A8Knx6tQU6RcAT90dP7RDooJEdV0hqJU6u38LNI9GEDI7G5ND_nshPfIhMnFRV9A3slQ_hxwKfH7lviRplVgJrc32MZ6RqIz0GhI8tsmuBlpRuNU4fo_gMPQVxSUiILD6-LsUTedWYmR7uxRXqzE3qGS6VL0eWBixXbYAjlGUKAUwAQ; kuaishou.server.webday7_ph=f5d218fd523f5ecec36006056ada4eb69898; kpn=KUAISHOU_VISION"
 
                 response = requests.post(url, json=json, proxies=proxies,  headers=headers, timeout=4)
-                logger.info(f"Response status code: {response.status_code}")
+                kuaishou_logger.info(f"Response status code: {response.status_code}")
                 for post in response.json()["data"]["visionSearchPhoto"]["feeds"]:
                     cur_post = {
                         "kuaishou_user_id": post["author"]["id"],
@@ -81,10 +81,10 @@ def get_top100_posts_by_keyword(keyword):
                 time.sleep(2)
                 break
             except  (ProxyError, ConnectionError, Timeout, SSLError) as e:
-                logger.warning(f"Proxy connection failed ({type(e).__name__})")
+                kuaishou_logger.warning(f"Proxy connection failed ({type(e).__name__})")
                 retries += 1
             except Exception as e:
-                logger.error(f"Unexpected error: {str(e)}", exc_info=True)
+                kuaishou_logger.error(f"Unexpected error: {str(e)}", exc_info=True)
                 print(response.json())
                 retries += 1
                 time.sleep(3)
@@ -117,7 +117,7 @@ def get_posts_by_kuaishou_id(kuaishou_id,cur_did):
         retries = 0
         while retries < 3:
             proxy = get_random_proxy_ks()
-            logger.info(f"Using proxy: {proxy}")
+            kuaishou_logger.info(f"Using proxy: {proxy}")
             try:
                 proxy_url = f"http://{proxy['ip']}:{proxy['port']}"
                 proxies = {'http': proxy_url, 'https': proxy_url}
@@ -234,14 +234,14 @@ query visionProfilePhotoList($pcursor: String, $userId: String, $page: String, $
                 cookies['did'] = did
                 print(f"did:{cookies['did']}，pcursor:{pcursor}")
                 response = requests.post(url, json=json, proxies=proxies, cookies=cookies ,headers=headers, timeout=4)
-                logger.info(f"Response status code: {response.status_code}")
+                kuaishou_logger.info(f"Response status code: {response.status_code}")
                 if len(response.json()["data"]["visionProfilePhotoList"]["feeds"]) == 0:
                     if response.json()["data"]["visionProfilePhotoList"]["pcursor"] == "no_more":
-                        logger.info("没有更多作品了")
+                        kuaishou_logger.info("没有更多作品了")
                         return post_list
                     bad_times += 1
                     if bad_times >= 3:
-                        logger.info("连续3次请求失败，刷新did......")
+                        kuaishou_logger.info("连续3次请求失败，刷新did......")
                         did = DID_QUEUE.pop_did()
                         bad_times = 0
                     retries += 1
@@ -273,16 +273,16 @@ query visionProfilePhotoList($pcursor: String, $userId: String, $page: String, $
                 print(f"当前作品数量:{len(post_list)}")
                 if pcursor == "no_more":
                     DID_QUEUE.add_did(did)
-                    logger.info("没有更多作品了")
+                    kuaishou_logger.info("没有更多作品了")
                     return post_list
                 time.sleep(1.8)
                 bad_times = 0
                 break
             except  (ProxyError, ConnectionError, Timeout, SSLError) as e:
-                logger.warning(f"Proxy connection failed ({type(e).__name__})")
+                kuaishou_logger.warning(f"Proxy connection failed ({type(e).__name__})")
                 retries += 1
             except Exception as e:
-                logger.error(f"Unexpected error: {str(e)}", exc_info=True)
+                kuaishou_logger.error(f"Unexpected error: {str(e)}", exc_info=True)
                 bad_times += 1 
                 if bad_times >= 3:
                     did = DID_QUEUE.pop_did()
@@ -297,7 +297,7 @@ def get_posts_by_kuaishou_id_v2():
     retries = 0
     while retries < 3:
         proxy = get_random_proxy_ks()
-        logger.info(f"Using proxy: {proxy}")
+        kuaishou_logger.info(f"Using proxy: {proxy}")
         try:
             proxy_url = f"http://{proxy['ip']}:{proxy['port']}"
             proxies = {'http': proxy_url, 'https': proxy_url}
@@ -406,13 +406,13 @@ query visionProfilePhotoList($pcursor: String, $userId: String, $page: String, $
             cookies['did'] = "web_a30d6f7ca18bcb015b5c7496ba0b66f7"
             response = requests.post(url, json=json, proxies=proxies, cookies=cookies, headers=headers, timeout=4)
             print(response.json()["data"]["visionProfilePhotoList"]["feeds"][0]["photo"])
-            logger.info(f"Response status code: {response.status_code}")
+            kuaishou_logger.info(f"Response status code: {response.status_code}")
             break
         except  (ProxyError, ConnectionError, Timeout, SSLError) as e:
-            logger.warning(f"Proxy connection failed ({type(e).__name__})")
+            kuaishou_logger.warning(f"Proxy connection failed ({type(e).__name__})")
             retries += 1
         except Exception as e:
-            logger.error(f"Unexpected error: {str(e)}", exc_info=True)
+            kuaishou_logger.error(f"Unexpected error: {str(e)}", exc_info=True)
             print(response.json())
             retries += 1
             time.sleep(1)    
@@ -426,7 +426,7 @@ def get_comment_count_by_video_id(video_id):
     retries = 0
     while retries < 3:
         proxy = get_random_proxy_ks()
-        logger.info(f"Using proxy: {proxy}")
+        kuaishou_logger.info(f"Using proxy: {proxy}")
         try:
             proxy_url = f"http://{proxy['ip']}:{proxy['port']}"
             proxies = {'http': proxy_url, 'https': proxy_url}
@@ -451,15 +451,15 @@ def get_comment_count_by_video_id(video_id):
             cookies["did"] = get_random_did()
 
             response = requests.post(url, json=json, proxies=proxies, cookies=cookies, headers=headers, timeout=4)
-            logger.info(f"Response status code: {response.status_code}")
+            kuaishou_logger.info(f"Response status code: {response.status_code}")
             print(response.json())
             return response.json()["data"]["visionCommentList"]["commentCount"]
         except  (ProxyError, ConnectionError, Timeout, SSLError) as e:
-            logger.warning(f"Proxy connection failed ({type(e).__name__})")
+            kuaishou_logger.warning(f"Proxy connection failed ({type(e).__name__})")
             retries += 1
             time.sleep(1)  # 失败后等待1秒再重试
         except Exception as e:
-            logger.error(f"Unexpected error: {str(e)}", exc_info=True)
+            kuaishou_logger.error(f"Unexpected error: {str(e)}", exc_info=True)
             retries += 1
             time.sleep(3)
     return 0
@@ -470,7 +470,7 @@ def get_user_info_by_kuaishou_id(kuaishou_id,cur_did):
     retries = 0
     while retries < 3:
         proxy = get_random_proxy_ks()
-        logger.info(f"Using proxy: {proxy}")
+        kuaishou_logger.info(f"Using proxy: {proxy}")
         try:
             proxy_url = f"http://{proxy['ip']}:{proxy['port']}"
             proxies = {'http': proxy_url, 'https': proxy_url}
@@ -495,7 +495,7 @@ def get_user_info_by_kuaishou_id(kuaishou_id,cur_did):
             cookies["did"] = did
 
             response = requests.post(url, json=json, proxies=proxies, cookies=cookies, headers=headers, timeout=4)
-            logger.info(f"Response status code: {response.status_code}")
+            kuaishou_logger.info(f"Response status code: {response.status_code}")
             user_id = response.json()["data"]["visionProfile"]["userProfile"]["profile"]["user_id"]
             user_info = {
                 "user_id": user_id,
@@ -512,11 +512,11 @@ def get_user_info_by_kuaishou_id(kuaishou_id,cur_did):
             print(user_info)
             return user_info
         except  (ProxyError, ConnectionError, Timeout, SSLError) as e:
-            logger.warning(f"Proxy connection failed ({type(e).__name__})")
+            kuaishou_logger.warning(f"Proxy connection failed ({type(e).__name__})")
             retries += 1
             time.sleep(1)  # 失败后等待1秒再重试
         except Exception as e:
-            logger.error(f"Unexpected error: {str(e)}", exc_info=True)
+            kuaishou_logger.error(f"Unexpected error: {str(e)}", exc_info=True)
             retries += 1
             # add_did_to_cd(cookies['did'])
             time.sleep(1)
@@ -534,7 +534,7 @@ FEISHU_LOCK = threading.Lock()
 
 STOP_THREAD = False
 def update_feishu_token():
-    logger.info("Kuaishou爬虫飞书Token后台更新线程启动")
+    kuaishou_logger.info("Kuaishou爬虫飞书Token后台更新线程启动")
     global access_token
     global app_token
     while not STOP_THREAD:
@@ -542,51 +542,51 @@ def update_feishu_token():
             with FEISHU_LOCK:
                 access_token = feishu_api.get_aenant_access_token(app_id, app_serect)
                 app_token = feishu_api.get_app_token(access_token, node_token)
-            logger.info("Feishu Token updated")
+            kuaishou_logger.info("Feishu Token updated")
             time.sleep(FEISHU_UPDATE_INTERVAL)
         except Exception as e:
-            logger.error(f"更新Feishu token时出错: {e}")
+            kuaishou_logger.error(f"更新Feishu token时出错: {e}")
 
 
 UPDATE_DID_TIME = 180
 def update_did():
-    logger.info("Kuaishou爬虫did更新线程启动")
+    kuaishou_logger.info("Kuaishou爬虫did更新线程启动")
     while not STOP_THREAD:
         time.sleep(UPDATE_DID_TIME)
         get_dids()
-    logger.info("DID update thread stopped")
+    kuaishou_logger.info("DID update thread stopped")
 
 DID_QUEUE = FIFOProcessor()
 
 def wait_did():
-    logger.info("Kuaishou等待did线程启动")
+    kuaishou_logger.info("Kuaishou等待did线程启动")
     while not STOP_THREAD:
         did_ex = DID_QUEUE.pop_did_ex()
         if did_ex["ex"] < int(time.time()):
             did = did_ex["did"]
             if did is None or did == "":
                 continue
-            logger.info(f"{did}准备就绪 ......")
+            kuaishou_logger.info(f"{did}准备就绪 ......")
             DID_QUEUE.add_did(did)
         else:
             DID_QUEUE.add_did_ex(did_ex)
-    logger.info("Kuaishou等待did线程结束")
+    kuaishou_logger.info("Kuaishou等待did线程结束")
 
 def update_did_v2():
-    logger.info("Kuaishou爬虫did更新线程启动")
+    kuaishou_logger.info("Kuaishou爬虫did更新线程启动")
     while not STOP_THREAD:
         try:
             did = get_new_did()
         except  Exception as e:
-            logger.error(f"Error Type: {type(e).__name__}")
-            logger.error(f"获取did时出错: {e}")
+            kuaishou_logger.error(f"Error Type: {type(e).__name__}")
+            kuaishou_logger.error(f"获取did时出错: {e}")
         did_ex = {
             "did": did,
             "ex": int(time.time()) + 300,
         }
         DID_QUEUE.add_did_ex(did_ex)
         time.sleep(4)
-    logger.info("Kuaishou爬虫did更新线程关闭")
+    kuaishou_logger.info("Kuaishou爬虫did更新线程关闭")
         
 
 
@@ -614,7 +614,7 @@ def is_valid_did(did):
     retries = 0
     while retries < 3:
         proxy = get_random_proxy_ks()
-        logger.info(f"Using proxy: {proxy}")
+        kuaishou_logger.info(f"Using proxy: {proxy}")
         try:
             proxy_url = f"http://{proxy['ip']}:{proxy['port']}"
             proxies = {'http': proxy_url, 'https': proxy_url}
@@ -641,27 +641,27 @@ def is_valid_did(did):
             }
 
             response = requests.post(url, json=json, proxies=proxies, cookies=cookies, headers=headers, timeout=4)
-            logger.info(f"Response status code: {response.status_code}")
+            kuaishou_logger.info(f"Response status code: {response.status_code}")
             if response.json()["data"]["visionSearchPhoto"]:
                 if len(response.json()["data"]["visionSearchPhoto"]["feeds"]) == 0:
-                    logger.info(f"did: {did} 无效")
+                    kuaishou_logger.info(f"did: {did} 无效")
                     retries += 1
                     continue
-                logger.info(f"did: {did} 有效")
+                kuaishou_logger.info(f"did: {did} 有效")
                 time.sleep(2)
                 return True
 
         except  (ProxyError, ConnectionError, Timeout, SSLError) as e:
-            logger.warning(f"Proxy connection failed ({type(e).__name__})")
+            kuaishou_logger.warning(f"Proxy connection failed ({type(e).__name__})")
             retries += 1
             time.sleep(1)  # 失败后等待1秒再重试
         except Exception as e:
-            logger.error(f"Unexpected error: {type(e).__name__}", exc_info=True)
+            kuaishou_logger.error(f"Unexpected error: {type(e).__name__}", exc_info=True)
             print(response.json())
-            logger.error(f"did测试失败，正在重试......")
+            kuaishou_logger.error(f"did测试失败，正在重试......")
             retries += 1
             time.sleep(1)
-    logger.error(f"did: {did} 无效")
+    kuaishou_logger.error(f"did: {did} 无效")
     return False
 
 
@@ -670,7 +670,7 @@ def get_captcha_url(did):
     retries = 0
     while retries < 3:
         proxy = get_random_proxy_ks()
-        logger.info(f"Using proxy: {proxy}")
+        kuaishou_logger.info(f"Using proxy: {proxy}")
         try:
             proxy_url = f"http://{proxy['ip']}:{proxy['port']}"
             proxies = {'http': proxy_url, 'https': proxy_url}
@@ -700,7 +700,7 @@ def get_captcha_url(did):
             return response.json()["data"]["url"]
 
         except  (ProxyError, ConnectionError, Timeout, SSLError) as e:
-            logger.warning(f"Proxy connection failed ({type(e).__name__})")
+            kuaishou_logger.warning(f"Proxy connection failed ({type(e).__name__})")
             retries += 1
             time.sleep(1)  # 失败后等待1秒再重试
     return ""
@@ -738,7 +738,7 @@ def get_captcha_config(did):
     retries = 0
     while retries < 3:
         proxy = get_random_proxy_ks()
-        logger.info(f"Using proxy: {proxy}")
+        kuaishou_logger.info(f"Using proxy: {proxy}")
         try:
             proxy_url = f"http://{proxy['ip']}:{proxy['port']}"
             proxies = {'http': proxy_url, 'https': proxy_url}
@@ -759,7 +759,7 @@ def get_captcha_config(did):
             print(response.json())
             return response.json()
         except  (ProxyError, ConnectionError, Timeout, SSLError) as e:
-            logger.warning(f"Proxy connection failed ({type(e).__name__})")
+            kuaishou_logger.warning(f"Proxy connection failed ({type(e).__name__})")
             retries += 1
             time.sleep(1)
 
@@ -767,7 +767,7 @@ def slide_did(verifyParam):
     retries = 0
     while retries < 3:
         proxy = get_random_proxy_ks()
-        logger.info(f"Using proxy: {proxy}")
+        kuaishou_logger.info(f"Using proxy: {proxy}")
         try:
             proxy_url = f"http://{proxy['ip']}:{proxy['port']}"
             proxies = {'http': proxy_url, 'https': proxy_url}
@@ -786,7 +786,7 @@ def slide_did(verifyParam):
             print(response.json())
             return response.json()
         except  (ProxyError, ConnectionError, Timeout, SSLError) as e:
-            logger.warning(f"Proxy connection failed ({type(e).__name__})")
+            kuaishou_logger.warning(f"Proxy connection failed ({type(e).__name__})")
             retries += 1
             time.sleep(1)
 
@@ -801,7 +801,7 @@ DETAIL_DATA = []
 DATA_LOCK = threading.Lock()
 INSERT_LOCK = threading.Lock()
 def thread_insert_to_trino():
-    logger.info("后台上传数据库线程启动")
+    kuaishou_logger.info("后台上传数据库线程启动")
     while not STOP_THREAD:
         with DATA_LOCK:
             detail = DETAIL_DATA.copy()
@@ -812,7 +812,7 @@ def thread_insert_to_trino():
             for item in detail:
                 try:
                     with INSERT_TRINO_LOCK: 
-                        logger.info(f"第{item['index']}个作者 正在上传数据库......")
+                        kuaishou_logger.info(f"第{item['index']}个作者 正在上传数据库......")
                         user_detail = item["user_detail"]
                         video_details = item["video_details"]
                         register_time = video_details[-1]["create_time"]
@@ -820,18 +820,18 @@ def thread_insert_to_trino():
 
                         if user_detail == {}:
                             continue
-                        logger.info(f"第{item['index']}个作者 正在上传用户详细......")
+                        kuaishou_logger.info(f"第{item['index']}个作者 正在上传用户详细......")
                         insert_kuaishou_user_detail(user_detail)
 
                         if video_details == []:
                             continue
-                        logger.info(f"第{item['index']}个作者 正在上传视频详细......")
+                        kuaishou_logger.info(f"第{item['index']}个作者 正在上传视频详细......")
                         insert_kuaishou_video_details(video_details, user_detail)
-                        logger.info(f"第{item['index']}个作者 上传完成")
+                        kuaishou_logger.info(f"第{item['index']}个作者 上传完成")
                 except  Exception as e:
-                    logger.error(f"Unexpected error: {str(e)}", exc_info=True)
+                    kuaishou_logger.error(f"Unexpected error: {str(e)}", exc_info=True)
                     continue
-    logger.info("上传数据库线程关闭")
+    kuaishou_logger.info("上传数据库线程关闭")
 
 
 
@@ -858,7 +858,7 @@ def task_keyword_list_kuaishou_full_update():
     end = 100
     keyword_list = feishu_api.get_keyword_list_by_range_kuaishou(access_token, app_token, sheet_keyword_list_kuaishou, start, end)
     if len(keyword_list) == 0:
-        logger.info("没有需要查询的关键词")
+        kuaishou_logger.info("没有需要查询的关键词")
         return
     while len(keyword_list) > 0:
         print(keyword_list)
@@ -869,19 +869,19 @@ def task_keyword_list_kuaishou_full_update():
             keyword = row["keyword"]
             THIS_UPDATE_KEYWORD_NUM_KS += 1
             THIS_UPDATE_KEYWORDS.append(keyword)
-            logger.info(f"正在查询: {keyword}")
+            kuaishou_logger.info(f"正在查询: {keyword}")
             author_list = get_top100_authors_by_keyword(keyword)
-            logger.info(f"查询到 {len(author_list)} 个作者")
+            kuaishou_logger.info(f"查询到 {len(author_list)} 个作者")
             need_author_list,not_need_author_list = get_authors_kuaishou(author_list)
             need_author_list = need_author_list[:20]
-            logger.info(f"需要查询 {len(need_author_list)} 个作者")
+            kuaishou_logger.info(f"需要查询 {len(need_author_list)} 个作者")
             print(f"Need:{need_author_list}")
             print(f"Not Need:{not_need_author_list}")
 
             index = 1
             for author in not_need_author_list:
                 kuaishou_id = author["kuaishou_id"]
-                logger.info(f"正在更新作者标签{index}/{len(not_need_author_list)}，kuaishou_id:{kuaishou_id}")
+                kuaishou_logger.info(f"正在更新作者标签{index}/{len(not_need_author_list)}，kuaishou_id:{kuaishou_id}")
                 index += 1
                 tags = get_tags_by_id_and_media(kuaishou_id, "kuaishou")
                 if keyword in tags:
@@ -894,7 +894,7 @@ def task_keyword_list_kuaishou_full_update():
                 author['index'] = index
                 index = index + 1
 
-            with ThreadPoolExecutor(max_workers=4) as executor:
+            with ThreadPoolExecutor(max_workers=5) as executor:
                 futures = [executor.submit(task_author, author,len(need_author_list),keyword) for author in need_author_list]
                 
             start_time = time.time()
@@ -906,12 +906,12 @@ def task_keyword_list_kuaishou_full_update():
                     
                 # 检查是否超时
                 if elapsed_time > timeout:
-                    logger.warning(f"等待数据库上传超过20分钟，强制结束等待")
+                    kuaishou_logger.warning(f"等待数据库上传超过20分钟，强制结束等待")
                     break
-                logger.info(f"关键词'{keyword}'的{len(need_author_list)}个作者查询完毕，正在上传数据库......")
+                kuaishou_logger.info(f"关键词'{keyword}'的{len(need_author_list)}个作者查询完毕，正在上传数据库......")
                 time.sleep(5)
 
-            logger.info(f"Keyword : {keyword} Done.")
+            kuaishou_logger.info(f"Keyword : {keyword} Done.")
             feishu_api.update_time_by_rowId(access_token, app_token, sheet_keyword_list_kuaishou, row["row_id"], THIS_UPDATE_TIME)
         start = end + 1
         end = end + 100
@@ -928,28 +928,28 @@ def task_author(author : dict,sum,keyword):
     did = DID_QUEUE.pop_did()
     time.sleep(1.8)
     kuaishou_id = author["kuaishou_id"]
-    logger.info(f"正在查询第{author['index']}个作者...... {author['index']}/{sum}")
+    kuaishou_logger.info(f"正在查询第{author['index']}个作者...... {author['index']}/{sum}")
 
     THIS_UPDATE_CREATOR_NUM_KS += 1
     THIS_UPDATE_CREATORS_KS.append(kuaishou_id)
 
-    logger.info(f"Starting to get user detail,kuaishou_id:{kuaishou_id}")
+    kuaishou_logger.info(f"Starting to get user detail,kuaishou_id:{kuaishou_id}")
     user_detail = get_user_info_by_kuaishou_id(kuaishou_id,did)
     user_detail["tags"] = str([keyword])
     if user_detail == {}:
-        logger.info(f"用户信息查询失败，kuaishou_id:{kuaishou_id}")
+        kuaishou_logger.info(f"用户信息查询失败，kuaishou_id:{kuaishou_id}")
         return {},[]
-    logger.info(f"用户信息查询完毕，kuaishou_id:{kuaishou_id}")
+    kuaishou_logger.info(f"用户信息查询完毕，kuaishou_id:{kuaishou_id}")
 
     video_details = get_posts_by_kuaishou_id(kuaishou_id,did)
     if video_details == []:
-        logger.info(f"没有视频，kuaishou_id:{kuaishou_id}")
+        kuaishou_logger.info(f"没有视频，kuaishou_id:{kuaishou_id}")
         return {},[]
-    logger.info(f"视频列表查询完毕，kuaishou_id:{kuaishou_id}")
+    kuaishou_logger.info(f"视频列表查询完毕，kuaishou_id:{kuaishou_id}")
     THIS_UPDATE_VIDEO_NUM_KS += len(video_details)
 
     with DATA_LOCK:
-        logger.info(f"{kuaishou_id}等待上传......")
+        kuaishou_logger.info(f"{kuaishou_id}等待上传......")
         data_detail = {
             "index" : author['index'],
             "user_detail": user_detail,
@@ -965,7 +965,7 @@ def get_first_post_by_kuaishou_id(kuaishou_id):
     retries = 0 
     while retries < 3:
         proxy = get_random_proxy_ks()
-        logger.info(f"Using proxy: {proxy}")
+        kuaishou_logger.info(f"Using proxy: {proxy}")
         try:
             proxy_url = f"http://{proxy['ip']}:{proxy['port']}"
             proxies = {'http': proxy_url, 'https': proxy_url}
@@ -999,15 +999,15 @@ def get_first_post_by_kuaishou_id(kuaishou_id):
             cookies['did'] = did
             print(f"did:{cookies['did']}")
             response = requests.post(url, json=json, proxies=proxies, cookies=cookies, headers=headers, timeout=4)
-            logger.info(f"Response status code: {response.status_code}")
+            kuaishou_logger.info(f"Response status code: {response.status_code}")
             add_did_to_cd(cookies['did'])
             if len(response.json()["data"]["visionProfilePhotoList"]["feeds"]) != 0:
                 return response.json()["data"]["visionProfilePhotoList"]["feeds"][0]
         except  (ProxyError, ConnectionError, Timeout, SSLError) as e:
-            logger.warning(f"Proxy connection failed ({type(e).__name__})")
+            kuaishou_logger.warning(f"Proxy connection failed ({type(e).__name__})")
             retries += 1
         except Exception as e:
-            logger.error(f"Unexpected error: {str(e)}", exc_info=True)
+            kuaishou_logger.error(f"Unexpected error: {str(e)}", exc_info=True)
             print(response.json())
             add_did_to_cd(cookies['did'])
             retries += 1
@@ -1042,7 +1042,7 @@ def is_valid_user(kuaishou_id):
     first_post_create_time = ms_timestamp_to_datetime(first_post["photo"]["timestamp"])
     if not is_more_than_180_days(first_post_create_time):
         return True
-    logger.info(f"User {kuaishou_id} is more than 180 days, skipping...")
+    kuaishou_logger.info(f"User {kuaishou_id} is more than 180 days, skipping...")
     return False
     
 
@@ -1074,8 +1074,8 @@ def task_kuaishou(now):
         STOP_THREAD = True
 
 if __name__ == "__main__":
-    print(1)
-    # task_kuaishou(time.perf_counter())
+    # print(1)
+    task_kuaishou(time.perf_counter())
     # get_new_did_v2()
     # get_top100_authors_by_keyword("无畏")
     # get_posts_by_kuaishou_id_v2()

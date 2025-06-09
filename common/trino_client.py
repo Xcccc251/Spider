@@ -1,5 +1,6 @@
 import ast
 from datetime import datetime, timedelta
+import threading
 from impala.dbapi import connect
 import time
 class Presto(object):
@@ -132,51 +133,73 @@ def result_iterator( cursor, buffer=1000):
         for result in results:
             yield result
 
+INSERT_LOCK = threading.Lock()
+RUN_LOCK = threading.Lock()
 def run_sql(sql):
-    # 建立连接
-    conn = connect(**config)
-    cursor = conn.cursor()
-    try:
-        cursor.execute_async(sql)
-        # 轮询状态
-        loop_start = time.time()
-        while True:
-            (execute_state, execute_process) = cursor.get_execute_state()
-            print(f"execute_state: {execute_state},execute_process: {execute_process}")
-            if not cursor.op_state_is_executing(execute_state):
-                break
-            time.sleep(cursor.get_sleep_interval(loop_start))
-        # 拉取结果
-        if True:
-            res_data_list = []
-            rows = result_iterator(cursor)
-            if not rows:
-                return []
-            for row in rows:
-                res_data_list.append(row)
-            return res_data_list
-    except Exception as e:
-        print(e)
+    retries = 0
+    with RUN_LOCK:
+        while retries < 3:
+            try:
+                # 建立连接
+                conn = connect(**config)
+                cursor = conn.cursor()
+                cursor.execute_async(sql)
+                # 轮询状态
+                loop_start = time.time()
+                while True:
+                    (execute_state, execute_process) = cursor.get_execute_state()
+                    print(f"execute_state: {execute_state},execute_process: {execute_process}")
+                    if not cursor.op_state_is_executing(execute_state):
+                        break
+                    time.sleep(cursor.get_sleep_interval(loop_start))
+                # 拉取结果
+                if True:
+                    res_data_list = []
+                    rows = result_iterator(cursor)
+                    if not rows:
+                        return []
+                    for row in rows:
+                        res_data_list.append(row)
+                    return res_data_list
+            except Exception as e:
+                if type(e).__name__ == "ProgrammingError":
+                    print(f"Error Type:{type(e).__name__}")
+                    print(f"Error:{e}")
+                    print(f"无拉取结果 ......")
+                    return 
+                
+                print(f"Error Type:{type(e).__name__}")
+                print(f"Error:{e}")
+                print("上传数据库出错 ......")
+                retries += 1
+
 
 def run_sql_sync(sql):
-    # 建立连接
-    conn = connect(**config)
-    cursor = conn.cursor()
-    try:
-        cursor.execute(sql)
-        # 拉取结果
-        if True:
-            res_data_list = []
-            # print(cursor.description)
-            for row in result_iterator(cursor):
-                # print(row)
-                res_data_list.append(row)
-            return res_data_list
-    except Exception as e:
-        print(e)
-
-
-
+    retries = 0
+    with INSERT_LOCK:
+        while retries < 3:
+            try:
+                # 建立连接
+                conn = connect(**config)
+                cursor = conn.cursor()
+                cursor.execute(sql)
+                # 拉取结果
+                if True:
+                    res_data_list = []
+                    for row in result_iterator(cursor):
+                        res_data_list.append(row)
+                    return res_data_list
+            except Exception as e:
+                if type(e).__name__ == "ProgrammingError":
+                    print(f"Error Type:{type(e).__name__}")
+                    print(f"Error:{e}")
+                    print(f"无拉取结果 ......")
+                    return 
+                
+                print(f"Error Type:{type(e).__name__}")
+                print(f"Error:{e}")
+                print("上传数据库出错 ......")
+                retries += 1
 def insert_bilibili_user_detail(up_detail):
     presto_t = Presto()
     gender = ""
@@ -660,7 +683,7 @@ def update_tags_by_id_and_media(tags,id,media):
         set tags = '{tags_str.replace("'", "''")}'
         where creator_id = '{id}' and media = '{media}'
     """
-    run_sql(sql)
+    run_sql_sync(sql)
 
 
 def insert_success_log_by_media(media):
@@ -669,7 +692,7 @@ def insert_success_log_by_media(media):
         insert into iceberg.dap_dw.koc_logs
         values ('{dt}','{media}','SUCCESS')
     """
-    run_sql(sql)
+    run_sql_sync(sql)
 
 
 def main():

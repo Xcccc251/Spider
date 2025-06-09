@@ -19,7 +19,7 @@ from datetime import datetime, timedelta
 from concurrent.futures import ThreadPoolExecutor, as_completed
 import common.feishu_api as feishu_api
 from common.oss import OSSManager, get_token
-from common.start import STOP_EVENT, logger, config, add_proxy_to_blacklist, get_random_proxy, THIS_UPDATE_TIME, \
+from common.start import STOP_EVENT, bilibili_logger, config, add_proxy_to_blacklist, get_random_proxy, THIS_UPDATE_TIME, \
     THIS_REQUEST_TIME
 from common.trino_client import get_creators_by_dt_bilibili, get_previous_day_update_creators_by_media, get_tags_by_id_and_media, get_this_day_update_creators_by_media, insert_bilibili_user_detail,  \
     insert_bilibili_video_details, insert_success_log_by_media, update_tags_by_id_and_media
@@ -120,7 +120,7 @@ def get_bvid_by_mid_wbi(mid):
         "bili_jct": bili_jct,
     })
     img_key,sub_key = getWbiKeys()
-    logger.info(f"img_key: {img_key}, sub_key: {sub_key}")
+    bilibili_logger.info(f"img_key: {img_key}, sub_key: {sub_key}")
     params = {
         'mid' : mid,
         'ps' : 1,
@@ -128,11 +128,11 @@ def get_bvid_by_mid_wbi(mid):
     }
     signed_params = encWbi(params, img_key, sub_key)
     query = urllib.parse.urlencode(signed_params)
-    logger.info(f"Signed params: {signed_params}")
-    logger.info(f"Query: {query}")
+    bilibili_logger.info(f"Signed params: {signed_params}")
+    bilibili_logger.info(f"Query: {query}")
 
     proxy = get_random_proxy()
-    logger.info(f"Using proxy: {proxy}")
+    bilibili_logger.info(f"Using proxy: {proxy}")
     proxy_url = f"http://{proxy['ip']}:{proxy['port']}"
     proxies = {
         'http': proxy_url,
@@ -147,7 +147,7 @@ def get_bvid_by_mid_wbi(mid):
 
 
     response = session.get("https://api.bilibili.com/x/space/wbi/arc/search", headers=headers, params=params,proxies=proxies)
-    logger.info(f"Response status code: {response.status_code}")
+    bilibili_logger.info(f"Response status code: {response.status_code}")
     return response.json()
 
 def save_videos(mid,video_details):
@@ -171,7 +171,7 @@ def save_video_response(bvid,response):
 def save_video_response_to_oss(bvid,response,request_id):
     with oss_lock:
         oss_manager.upload_video_response(THIS_REQUEST_TIME,request_id,bvid,response)
-    logger.info("文件保存到:"+f"bilibili/posts/{THIS_REQUEST_TIME}/{request_id}/{bvid}.json")
+    bilibili_logger.info("文件保存到:"+f"bilibili/posts/{THIS_REQUEST_TIME}/{request_id}/{bvid}.json")
 
 
 def save_up_response(mid,response):
@@ -186,7 +186,7 @@ def save_up_response(mid,response):
 def save_up_response_to_oss(mid,response,request_id):
     with oss_lock:
         oss_manager.upload_user_response(THIS_REQUEST_TIME,request_id,mid,response)
-    logger.info("文件保存到:"+f"bilibili/users/{THIS_REQUEST_TIME}/{request_id}/{mid}.json")
+    bilibili_logger.info("文件保存到:"+f"bilibili/users/{THIS_REQUEST_TIME}/{request_id}/{mid}.json")
 
 
 def get_video_tag_names_by_bvid(bvid):
@@ -195,7 +195,7 @@ def get_video_tag_names_by_bvid(bvid):
     max_retries = 3
     while retries < max_retries:
         proxy = get_random_proxy()
-        logger.info(f"Attempt {retries + 1}/{max_retries} with proxy: {proxy}")
+        bilibili_logger.info(f"Attempt {retries + 1}/{max_retries} with proxy: {proxy}")
         try:
             proxy_url = f"http://{proxy['ip']}:{proxy['port']}"
             proxies = {'http': proxy_url, 'https': proxy_url}
@@ -226,23 +226,23 @@ def get_video_tag_names_by_bvid(bvid):
                         tag_names.append(tag.get("tag_name"))
                     tag_names = tag_names[:-1]
                     return tag_names, res
-                logger.warning("API response structure unexpected")
+                bilibili_logger.warning("API response structure unexpected")
                 return [],{}
 
-            logger.warning(f"Non-200 status code: {response.status_code}")
+            bilibili_logger.warning(f"Non-200 status code: {response.status_code}")
             return [],{}
 
         except (ProxyError, ConnectionError, Timeout, SSLError) as e:
-            logger.warning(f"Proxy connection failed ({type(e).__name__}): {str(e)}")
+            bilibili_logger.warning(f"Proxy connection failed ({type(e).__name__}): {str(e)}")
             retries += 1
             add_proxy_to_blacklist(proxy["ip"])
             time.sleep(1)  # 失败后等待1秒再重试
 
         except Exception as e:
-            logger.error(f"Unexpected error: {str(e)}", exc_info=True)
+            bilibili_logger.error(f"Unexpected error: {str(e)}", exc_info=True)
             break
 
-    logger.error(f"Failed after {max_retries} attempts")
+    bilibili_logger.error(f"Failed after {max_retries} attempts")
     return [],{}
 
 def get_top100_videos_by_keyword_order(keyword,order):
@@ -265,6 +265,7 @@ def get_videos_by_keyword_page_order(keyword,page,order):
                 'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/91.0.4472.124 Safari/537.36',
                 'X-UA': 'V=1&PN=WebApp&LANG=zh_CN&VN_CODE=102&LOC=CN&PLT=PC&DS=Android&UID=3a96137e-5959-4314-b75c-720b7a719718&OS=Mac+OS&OSV=10.15.7&DT=PC',
                 'Referer': "https://www.bilibili.com",
+                "Cookie": "buvid3=CF1D2375-5A25-04F7-A134-09A5ED231D0669802infoc; b_nut=1742454569; _uuid=8ED5E56E-DB910-10523-9DFF-3D99102A9645D69718infoc; enable_web_push=DISABLE; enable_feed_channel=ENABLE; buvid4=9E1A028F-4954-44E6-19E4-55798AD4506970258-025032007-f8lIvECHhcHCtGbJq6TCqA%3D%3D; SESSDATA=e47e5c5a%2C1758012514%2C226c4%2A32CjCgKpONGrwaR3G7XDPoRYhMKB2Jk6uMD-0y1rh50AP8D8y0vJmPGOyi9Gg_0Lt7nxoSVmhJN1RIUWlDS3lIZjVPQnVFNDFoZi1CRlRpU3ZEV01JSk1pZTVxY25DUzQzS3FjUzBlTDNKRm5IY2oxa09RM3l6cVUzY3lhdnhnc0JDSGdNWnQ3SVdnIIEC; bili_jct=6d7e78fd47604f1e9a00516db22acdc9; DedeUserID=31555843; DedeUserID__ckMd5=30381648deb37a25; buvid_fp_plain=undefined; header_theme_version=CLOSE; rpdid=|(umYuuJk)l)0J'u~RkRYRmk); home_feed_column=4; browser_resolution=1264-754; fingerprint=7f196f359a713617dfbf9312790eda46; buvid_fp=7f196f359a713617dfbf9312790eda46; bili_ticket=eyJhbGciOiJIUzI1NiIsImtpZCI6InMwMyIsInR5cCI6IkpXVCJ9.eyJleHAiOjE3NDk3MTg0OTEsImlhdCI6MTc0OTQ1OTIzMSwicGx0IjotMX0.lBdVGzFak3RwaBTDIZXH4B_iHFL-WnjJMP90YJ2xrec; bili_ticket_expires=1749718431; CURRENT_FNVAL=2000; sid=fv549ylg"
             }
 
             params = {'search_type': "video", 'keyword': keyword, 'page': page, 'page_size': 50, 'order': order}
@@ -280,30 +281,30 @@ def get_videos_by_keyword_page_order(keyword,page,order):
                     proxies=proxies,
                 )
 
-            logger.info(f"Response status code: {response.status_code}")
+            bilibili_logger.info(f"Response status code: {response.status_code}")
 
             # 处理响应数据异常
             if response.status_code == 200:
                 data = response.json()
                 if data.get("data") and data["data"].get("result"):
                     return data["data"]["result"]
-                logger.warning("API response structure unexpected")
+                bilibili_logger.warning("API response structure unexpected")
                 return []
 
-            logger.warning(f"Non-200 status code: {response.status_code}")
+            bilibili_logger.warning(f"Non-200 status code: {response.status_code}")
             retries += 1
 
 
         except (ProxyError, ConnectionError, Timeout, SSLError) as e:
-            logger.warning(f"Proxy connection failed ({type(e).__name__}): {str(e)}")
+            bilibili_logger.warning(f"Proxy connection failed ({type(e).__name__}): {str(e)}")
             add_proxy_to_blacklist(proxy["ip"])
             retries += 1
 
         except Exception as e:
-            logger.error(f"Unexpected error: {str(e)}", exc_info=True)
+            bilibili_logger.error(f"Unexpected error: {str(e)}", exc_info=True)
             break
 
-    logger.error(f"Failed after {max_retries} attempts")
+    bilibili_logger.error(f"Failed after {max_retries} attempts")
     return []
 
 
@@ -334,7 +335,7 @@ def get_up_card_data_by_mid(mid,request_id):
     retires = 0
     while retires < 3:
         proxy = get_random_proxy()
-        logger.info(f"Using proxy: {proxy}")
+        bilibili_logger.info(f"Using proxy: {proxy}")
         try:
             params = {
                 'mid': mid,
@@ -350,7 +351,7 @@ def get_up_card_data_by_mid(mid,request_id):
             }
             response = requests.get("https://api.bilibili.com/x/web-interface/card", headers=headers, params=params,
                                     proxies=proxies)
-            logger.info(f"Response status code: {response.status_code}")
+            bilibili_logger.info(f"Response status code: {response.status_code}")
             res = {
                 "code" : response.status_code,
                 "router" : "https://api.bilibili.com/x/web-interface/card",
@@ -362,13 +363,13 @@ def get_up_card_data_by_mid(mid,request_id):
             return response.json().get("data")
 
         except (ProxyError, ConnectionError, Timeout, SSLError) as e:
-            logger.warning(f"Proxy connection failed ({type(e).__name__}): {str(e)}")
+            bilibili_logger.warning(f"Proxy connection failed ({type(e).__name__}): {str(e)}")
             add_proxy_to_blacklist(proxy["ip"])
             retires += 1
             time.sleep(1)  # 失败后等待1秒再重试
 
         except Exception as e:
-            logger.error(f"Unexpected error: {str(e)}", exc_info=True)
+            bilibili_logger.error(f"Unexpected error: {str(e)}", exc_info=True)
             retries += 1
     return {}
 
@@ -380,7 +381,7 @@ def get_videos_count_by_mid(mid):
     max_retries = 3
     while retries < max_retries:
         proxy = get_random_proxy()
-        logger.info(f"Using proxy: {proxy}")
+        bilibili_logger.info(f"Using proxy: {proxy}")
         try:
             proxy_url = f"http://{proxy['ip']}:{proxy['port']}"
             proxies = {
@@ -400,18 +401,18 @@ def get_videos_count_by_mid(mid):
             }
             response = requests.get("https://api.bilibili.com/x/series/recArchivesByKeywords", headers=headers,
                                     params=params, proxies=proxies)
-            logger.info(f"Response status code: {response.status_code}")
+            bilibili_logger.info(f"Response status code: {response.status_code}")
 
             return response.json().get("data").get("page").get("total")
 
         except (ProxyError, ConnectionError, Timeout, SSLError) as e:
-            logger.warning(f"Proxy connection failed ({type(e).__name__}): {str(e)}")
+            bilibili_logger.warning(f"Proxy connection failed ({type(e).__name__}): {str(e)}")
             add_proxy_to_blacklist(proxy["ip"])
             retries += 1
             time.sleep(1)  # 失败后等待1秒再重试
 
         except Exception as e:
-            logger.error(f"Unexpected error: {str(e)}", exc_info=True)
+            bilibili_logger.error(f"Unexpected error: {str(e)}", exc_info=True)
             break
 
 def get_seasons_series_by_mid(mid):
@@ -426,7 +427,7 @@ def get_seasons_series_by_mid(mid):
     while p  < 25:
         while retries < max_retries:
             proxy = get_random_proxy()
-            logger.info(f"Using proxy: {proxy}")
+            bilibili_logger.info(f"Using proxy: {proxy}")
             try:
                 proxy_url = f"http://{proxy['ip']}:{proxy['port']}"
                 proxies = {
@@ -445,8 +446,9 @@ def get_seasons_series_by_mid(mid):
                     "page_num": pn,
                     "web_location": "333.1387"
                 }
+                headers["Cookie"] = "buvid3=CF1D2375-5A25-04F7-A134-09A5ED231D0669802infoc; b_nut=1742454569; _uuid=8ED5E56E-DB910-10523-9DFF-3D99102A9645D69718infoc; enable_web_push=DISABLE; enable_feed_channel=ENABLE; buvid4=9E1A028F-4954-44E6-19E4-55798AD4506970258-025032007-f8lIvECHhcHCtGbJq6TCqA%3D%3D; SESSDATA=e47e5c5a%2C1758012514%2C226c4%2A32CjCgKpONGrwaR3G7XDPoRYhMKB2Jk6uMD-0y1rh50AP8D8y0vJmPGOyi9Gg_0Lt7nxoSVmhJN1RIUWlDS3lIZjVPQnVFNDFoZi1CRlRpU3ZEV01JSk1pZTVxY25DUzQzS3FjUzBlTDNKRm5IY2oxa09RM3l6cVUzY3lhdnhnc0JDSGdNWnQ3SVdnIIEC; bili_jct=6d7e78fd47604f1e9a00516db22acdc9; DedeUserID=31555843; DedeUserID__ckMd5=30381648deb37a25; buvid_fp_plain=undefined; header_theme_version=CLOSE; rpdid=|(umYuuJk)l)0J'u~RkRYRmk); home_feed_column=4; browser_resolution=1264-754; fingerprint=7f196f359a713617dfbf9312790eda46; buvid_fp=7f196f359a713617dfbf9312790eda46; bili_ticket=eyJhbGciOiJIUzI1NiIsImtpZCI6InMwMyIsInR5cCI6IkpXVCJ9.eyJleHAiOjE3NDk3MTg0OTEsImlhdCI6MTc0OTQ1OTIzMSwicGx0IjotMX0.lBdVGzFak3RwaBTDIZXH4B_iHFL-WnjJMP90YJ2xrec; bili_ticket_expires=1749718431; CURRENT_FNVAL=2000; sid=fv549ylg"
                 response = requests.get(url, headers=headers, proxies=proxies, params=params)
-                logger.info(f"Response status code: {response.status_code}")
+                bilibili_logger.info(f"Response status code: {response.status_code}")
 
                 if len(response.json()["data"]["items_lists"]["seasons_list"]) == 0 and len(
                         response.json()["data"]["items_lists"]["series_list"]) == 0:
@@ -461,13 +463,14 @@ def get_seasons_series_by_mid(mid):
                 break
 
             except (ProxyError, ConnectionError, Timeout, SSLError) as e:
-                logger.warning(f"Proxy connection failed ({type(e).__name__}): {str(e)}")
+                bilibili_logger.warning(f"Proxy connection failed ({type(e).__name__}): {str(e)}")
                 add_proxy_to_blacklist(proxy["ip"])
                 retries += 1
                 time.sleep(1)  # 失败后等待1秒再重试
 
             except Exception as e:
-                logger.error(f"Unexpected error: {str(e)}", exc_info=True)
+                bilibili_logger.error(f"Unexpected error: {str(e)}", exc_info=True)
+                print(response.json())
                 retries += 1
                 time.sleep(1)  # 失败后等待1秒再重试
         pn += 1
@@ -483,7 +486,7 @@ def get_video_bvid_by_number_and_mid(mid,number):
     max_retries = 3
     while retries < max_retries:
         proxy = get_random_proxy()
-        logger.info(f"Using proxy: {proxy}")
+        bilibili_logger.info(f"Using proxy: {proxy}")
         try:
             proxy_url = f"http://{proxy['ip']}:{proxy['port']}"
             proxies = {
@@ -503,7 +506,7 @@ def get_video_bvid_by_number_and_mid(mid,number):
             }
             response = requests.get("https://api.bilibili.com/x/series/recArchivesByKeywords", headers=headers,
                                     params=params, proxies=proxies)
-            logger.info(f"Response status code: {response.status_code}")
+            bilibili_logger.info(f"Response status code: {response.status_code}")
 
             archives = response.json().get("data").get("archives", [])
             print(response.json())
@@ -514,13 +517,13 @@ def get_video_bvid_by_number_and_mid(mid,number):
             return ""
 
         except (ProxyError, ConnectionError, Timeout, SSLError) as e:
-            logger.warning(f"Proxy connection failed ({type(e).__name__}): {str(e)}")
+            bilibili_logger.warning(f"Proxy connection failed ({type(e).__name__}): {str(e)}")
             add_proxy_to_blacklist(proxy["ip"])
             retries += 1
             time.sleep(1)  # 失败后等待1秒再重试
 
         except Exception as e:
-            logger.error(f"Unexpected error: {str(e)}", exc_info=True)
+            bilibili_logger.error(f"Unexpected error: {str(e)}", exc_info=True)
             break
 
 
@@ -529,7 +532,7 @@ def get_video_data_by_bvid(bvid):
     max_retries = 3
     while retries < max_retries:
         proxy = get_random_proxy()
-        logger.info(f"Attempt {retries + 1}/{max_retries} with proxy: {proxy}")
+        bilibili_logger.info(f"Attempt {retries + 1}/{max_retries} with proxy: {proxy}")
 
         try:
             proxy_url = f"http://{proxy['ip']}:{proxy['port']}"
@@ -558,23 +561,23 @@ def get_video_data_by_bvid(bvid):
                     res["data"] = response.json()
                     res["created_at"] = datetime.now().strftime("%Y-%m-%d %H:%M:%S")
                     return data["data"],res
-                logger.warning("API response structure unexpected")
+                bilibili_logger.warning("API response structure unexpected")
                 return {},{}
 
-            logger.warning(f"Non-200 status code: {response.status_code}")
+            bilibili_logger.warning(f"Non-200 status code: {response.status_code}")
             return {},{}
 
         except (ProxyError, ConnectionError, Timeout, SSLError) as e:
-            logger.warning(f"Proxy connection failed ({type(e).__name__}): {str(e)}")
+            bilibili_logger.warning(f"Proxy connection failed ({type(e).__name__}): {str(e)}")
             add_proxy_to_blacklist(proxy["ip"])
             retries += 1
             time.sleep(1)  # 失败后等待1秒再重试
 
         except Exception as e:
-            logger.error(f"Unexpected error: {str(e)}", exc_info=True)
+            bilibili_logger.error(f"Unexpected error: {str(e)}", exc_info=True)
             break
 
-    logger.error(f"Failed after {max_retries} attempts")
+    bilibili_logger.error(f"Failed after {max_retries} attempts")
     return {},{}
 
 def time_stamp_to_datetime(time_stamp):
@@ -638,7 +641,7 @@ def get_register_timedate_by_mid(mid):
     first_video_detail = {}
     retries = 0
     while first_video_detail == {}:
-        logger.info(f"count:{count}")
+        bilibili_logger.info(f"count:{count}")
         if count < 1:
             return ""
         bvid = get_video_bvid_by_number_and_mid(mid,count)
@@ -697,7 +700,7 @@ def get_all_bvid_list_by_mid_v2(mid):
                 break  # 队列为空，退出循环
 
             proxy = get_random_proxy()
-            logger.info(f"Using proxy: {proxy} for page {page}")
+            bilibili_logger.info(f"Using proxy: {proxy} for page {page}")
             try:
                 proxy_url = f"http://{proxy['ip']}:{proxy['port']}"
                 proxies = {'http': proxy_url, 'https': proxy_url}
@@ -719,13 +722,13 @@ def get_all_bvid_list_by_mid_v2(mid):
                     proxies=proxies,
                     timeout=3
                 )
-                logger.info(f"Response status code for page {page}: {response.status_code}")
+                bilibili_logger.info(f"Response status code for page {page}: {response.status_code}")
 
                 data = response.json().get("data", {})
                 archives = data.get("archives", [])
 
                 if not archives:
-                    logger.info(f"Page {page} is empty, stopping.")
+                    bilibili_logger.info(f"Page {page} is empty, stopping.")
                     with lock:
                         stop_event.set()  # 触发停止事件
                     continue
@@ -737,14 +740,14 @@ def get_all_bvid_list_by_mid_v2(mid):
                 # 将下一页加入队列
                 next_page = page + 1
                 page_queue.put(next_page)
-                logger.debug(f"Added page {next_page} to queue")
+                bilibili_logger.debug(f"Added page {next_page} to queue")
 
             except (ProxyError, ConnectionError, Timeout, SSLError) as e:
-                logger.error(f"Proxy error on page {page}, retrying...")
+                bilibili_logger.error(f"Proxy error on page {page}, retrying...")
                 add_proxy_to_blacklist(proxy["ip"])
                 page_queue.put(page)  # 重新放入队列等待重试
             except Exception as e:
-                logger.error(f"Error processing page {page}: {str(e)}")
+                bilibili_logger.error(f"Error processing page {page}: {str(e)}")
             finally:
                 page_queue.task_done()
                 time.sleep(1)  # 保持原有请求间隔
@@ -790,7 +793,7 @@ def get_500_bvid_list_by_mid(mid):
                 break  # 队列为空，退出循环
 
             proxy = get_random_proxy()
-            logger.info(f"Using proxy: {proxy} for page {page}")
+            bilibili_logger.info(f"Using proxy: {proxy} for page {page}")
             try:
                 proxy_url = f"http://{proxy['ip']}:{proxy['port']}"
                 proxies = {'http': proxy_url, 'https': proxy_url}
@@ -812,13 +815,13 @@ def get_500_bvid_list_by_mid(mid):
                     proxies=proxies,
                     timeout=3
                 )
-                logger.info(f"Response status code for page {page}: {response.status_code}")
+                bilibili_logger.info(f"Response status code for page {page}: {response.status_code}")
 
                 data = response.json().get("data", {})
                 archives = data.get("archives", [])
 
                 if not archives:
-                    logger.info(f"Page {page} is empty, stopping.")
+                    bilibili_logger.info(f"Page {page} is empty, stopping.")
                     with lock:
                         stop_event.set()  # 触发停止事件
                     continue
@@ -841,14 +844,14 @@ def get_500_bvid_list_by_mid(mid):
                 # 将下一页加入队列
                 next_page = page + 1
                 page_queue.put(next_page)
-                logger.debug(f"Added page {next_page} to queue")
+                bilibili_logger.debug(f"Added page {next_page} to queue")
 
             except (ProxyError, ConnectionError, Timeout, SSLError) as e:
-                logger.error(f"Proxy error on page {page}, retrying...")
+                bilibili_logger.error(f"Proxy error on page {page}, retrying...")
                 add_proxy_to_blacklist(proxy["ip"])
                 page_queue.put(page)  # 重新放入队列等待重试
             except Exception as e:
-                logger.error(f"Error processing page {page}: {str(e)}")
+                bilibili_logger.error(f"Error processing page {page}: {str(e)}")
             finally:
                 page_queue.task_done()
                 time.sleep(1)  # 保持原有请求间隔
@@ -893,12 +896,12 @@ def get_all_videos_by_mid(mid):
 #         for row in up_list:
 #             mid = row["mid"]
 #             if row["state"] == "ok":
-#                 logger.info(f"Up {mid} has been scraped, skipping...")
+#                 bilibili_logger.info(f"Up {mid} has been scraped, skipping...")
 #                 continue
-#             logger.info(f"Starting to get up detail,mid:{mid}")
+#             bilibili_logger.info(f"Starting to get up detail,mid:{mid}")
 #             up_detail = get_up_detail_by_mid(mid)
 #             insert_bilibili_user_detail(up_detail)
-#             logger.info(f"Starting to get videos for up {mid}")
+#             bilibili_logger.info(f"Starting to get videos for up {mid}")
 #             video_details = get_all_videos_by_mid(mid)
 #             insert_bilibili_video_details(video_details,up_detail)
 #             feishu_api.update_state_by_rowId(access_token,spreadsheet_token,sheet_up_list,row["row_id"],THIS_REQUEST_TIME)
@@ -930,7 +933,7 @@ def get_authors_bilibili(authors):
 
 
 def task_keyword_list_bilibili_incremental_update():
-    logger.info("开始增量更新bilibili关键词作者")
+    bilibili_logger.info("开始增量更新bilibili关键词作者")
     global ALL_TRINO_TIME_BILIBILI
     global THIS_UPDATE_CREATORS
     global THIS_UPDATE_CREATOR_NUM
@@ -943,22 +946,22 @@ def task_keyword_list_bilibili_incremental_update():
         if mid not in this_day_creators:
             need_update_creators.append(mid)
 
-    logger.info(f"需要增量更新的作者数量为:{len(need_update_creators)}")
+    bilibili_logger.info(f"需要增量更新的作者数量为:{len(need_update_creators)}")
 
     THIS_UPDATE_CREATOR_NUM  += len(need_update_creators)
     THIS_UPDATE_CREATOR_NUM_INCR = len(need_update_creators)
     
     for mid in need_update_creators:
-        logger.info(f"正在增量更新作者mid:{mid}")
+        bilibili_logger.info(f"正在增量更新作者mid:{mid}")
         up_detail = get_up_detail_by_mid(mid)
         up_detail["tags"] = str(get_tags_by_id_and_media(mid,"bilibili"))
-        logger.info("用户信息查询完毕，上传数据库......")
+        bilibili_logger.info("用户信息查询完毕，上传数据库......")
         start = time.time()
         insert_bilibili_user_detail(up_detail)
         ALL_TRINO_TIME_BILIBILI += time.time() - start
-        logger.info(f"Starting to get videos for up {mid}")
+        bilibili_logger.info(f"Starting to get videos for up {mid}")
         video_details = get_500_videos_by_mid(mid)
-        logger.info("视频列表查询完毕，上传数据库......")
+        bilibili_logger.info("视频列表查询完毕，上传数据库......")
         start = time.time()
         insert_bilibili_video_details(video_details, up_detail)
         THIS_UPDATE_VIDEO_NUM  += len(video_details)
@@ -976,7 +979,7 @@ def task_keyword_list_bilibili_full_update():
     end = 100
     keyword_list = feishu_api.get_keyword_list_by_range_bilibili(access_token, app_token, sheet_keyword_list_bilibili, start, end)
     if len(keyword_list) == 0:
-        logger.info("没有需要查询的关键词")
+        bilibili_logger.info("没有需要查询的关键词")
         return
     while len(keyword_list) > 0:
         THIS_UPDATE_KEYWORD_NUM += len(keyword_list)
@@ -984,7 +987,7 @@ def task_keyword_list_bilibili_full_update():
         for row in keyword_list:
             keyword = row["keyword"]
             THIS_UPDATE_KEYWORDS.append(keyword)
-            logger.info(f"正在查询: {keyword}")
+            bilibili_logger.info(f"正在查询: {keyword}")
             author_list = get_top100_videos_owner_mid_by_keyword_order(keyword, order_by_views)
             print(author_list)
             need_author_list,not_need_author_list = get_authors_bilibili(author_list)
@@ -992,12 +995,12 @@ def task_keyword_list_bilibili_full_update():
             print(f"need:{need_author_list}")
             print(f"not need:{not_need_author_list}")
 
-            logger.info(f"需要查询 {len(need_author_list)} 个作者")
+            bilibili_logger.info(f"需要查询 {len(need_author_list)} 个作者")
             print(need_author_list)
             index = 1
             for author in not_need_author_list:
                 mid = author["mid"]
-                logger.info(f"更新作者标签，mid:{mid}")
+                bilibili_logger.info(f"更新作者标签，mid:{mid}")
                 tags = get_tags_by_id_and_media(mid, "bilibili")
                 if keyword in tags:
                     continue
@@ -1007,24 +1010,24 @@ def task_keyword_list_bilibili_full_update():
                 
             for author in need_author_list:
                 mid = author["mid"]
-                logger.info(f"正在查询第{index}个作者...... {index}/{len(need_author_list)}")
+                bilibili_logger.info(f"正在查询第{index}个作者...... {index}/{len(need_author_list)}")
                 index = index + 1
                 if not is_valid_up(mid):
                     continue
 
-                logger.info(f"Starting to get up detail,mid:{mid}")
+                bilibili_logger.info(f"Starting to get up detail,mid:{mid}")
                 up_detail = get_up_detail_by_mid(mid)
                 if up_detail == {}:
-                    logger.info(f"用户信息查询失败，mid:{mid}")
+                    bilibili_logger.info(f"用户信息查询失败，mid:{mid}")
                     continue
-                logger.info("用户信息查询完毕，上传数据库......")
+                bilibili_logger.info("用户信息查询完毕，上传数据库......")
                 up_detail["tags"] = str([keyword])
                 start = time.time()
                 insert_bilibili_user_detail(up_detail)
                 ALL_TRINO_TIME_BILIBILI += time.time() - start
-                logger.info(f"Starting to get videos for up {mid}")
+                bilibili_logger.info(f"Starting to get videos for up {mid}")
                 video_details = get_500_videos_by_mid(mid)
-                logger.info("视频列表查询完毕，上传数据库......")
+                bilibili_logger.info("视频列表查询完毕，上传数据库......")
                 start = time.time()
                 insert_bilibili_video_details(video_details, up_detail)
                 
@@ -1032,7 +1035,7 @@ def task_keyword_list_bilibili_full_update():
                 THIS_UPDATE_CREATOR_NUM  += 1
                 THIS_UPDATE_VIDEO_NUM  += len(video_details)
                 ALL_TRINO_TIME_BILIBILI += time.time() - start
-            logger.info(f"Keyword : {keyword} Done.")
+            bilibili_logger.info(f"Keyword : {keyword} Done.")
             feishu_api.update_time_by_rowId(access_token, app_token, sheet_keyword_list_bilibili, row["row_id"],THIS_UPDATE_TIME)
         start = end + 1
         end = end + 100
@@ -1071,7 +1074,7 @@ def is_valid_up(mid):
         return False
     pubdate = video_detail["pubdate"]
     if is_more_than_180_days(pubdate):
-        logger.info(f"Up {mid} is more than 180 days, skipping...")
+        bilibili_logger.info(f"Up {mid} is more than 180 days, skipping...")
         return False
     else:
         return True
@@ -1105,9 +1108,9 @@ def update_feishu_token():
             with FEISHU_LOCK:
                 access_token = feishu_api.get_aenant_access_token(app_id, app_serect)
                 app_token = feishu_api.get_app_token(access_token, node_token)
-            logger.info("Feishu Token updated")
+            bilibili_logger.info("Feishu Token updated")
         except Exception as e:
-            logger.error(f"更新Feishu token时出错: {e}")
+            bilibili_logger.error(f"更新Feishu token时出错: {e}")
 
 
 oss_manager = OSSManager(get_token())
@@ -1124,10 +1127,10 @@ def update_oss_manager():
             with oss_lock:
                 token = get_token()
                 oss_manager = OSSManager(token)
-            logger.info("OSS manager updated")
+            bilibili_logger.info("OSS manager updated")
         except Exception as e:
-            logger.error(f"更新OSS manager时出错: {e}")
-    logger.info("OSS manager update thread stopped")
+            bilibili_logger.error(f"更新OSS manager时出错: {e}")
+    bilibili_logger.info("OSS manager update thread stopped")
 
 def task_bilibili(now):
     global THIS_UPDATE_CREATORS
@@ -1145,7 +1148,7 @@ def task_bilibili(now):
         print(message)
         feishu_api.sendToFeishu(message)
     finally:
-        logger.info("停止后台更新线程")
+        bilibili_logger.info("停止后台更新线程")
         STOP_THREAD = True
 
 
@@ -1153,6 +1156,6 @@ def task_bilibili(now):
 
 
 if __name__ == "__main__":
-    print(1)
-    # task_bilibili(time.perf_counter())
+    # get_seasons_series_by_mid("10330740")
+    task_bilibili(time.perf_counter())
     # get_up_detail_by_mid("477785337")

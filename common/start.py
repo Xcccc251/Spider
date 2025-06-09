@@ -64,43 +64,67 @@ def setup_logging():
     """
     设置日志配置，包括控制台输出和按天轮转的文件日志
     """
-    # 创建根日志记录器
-    logger = logging.getLogger()
-    logger.setLevel(logging.INFO)
+    # 根日志记录器（默认）
+    root_logger = logging.getLogger()
+    root_logger.setLevel(logging.INFO)
+
+    # Bilibili 专用 Logger
+    bilibili_logger = logging.getLogger("bilibili")
+    bilibili_logger.setLevel(logging.INFO)
+
+    # Douyin 专用 Logger
+    douyin_logger = logging.getLogger("douyin")
+    douyin_logger.setLevel(logging.INFO)
+
+    # Kuaishou 专用 Logger
+    kuaishou_logger = logging.getLogger("kuaishou")
+    kuaishou_logger.setLevel(logging.INFO)
+
+    # Xiaohongshu 专用 Logger
+    xiaohongshu_logger = logging.getLogger("xiaohongshu")
+    xiaohongshu_logger.setLevel(logging.INFO)
 
     # 标准格式化器（用于控制台输出）
     std_formatter = logging.Formatter('%(asctime)s - %(levelname)s - %(message)s')
 
-    # 控制台处理器
+    # 控制台处理器（默认）
     console_handler = logging.StreamHandler()
     console_handler.setFormatter(std_formatter)
-    logger.addHandler(console_handler)
+    root_logger.addHandler(console_handler)
 
-    # 创建专门用于评论数据的日志记录器
-    comments_logger = logging.getLogger('comments')
-    comments_logger.setLevel(logging.INFO)
-    comments_logger.propagate = False  # 不向上传播日志
+    # Bilibili 的 Handler 和 Formatter
+    bilibili_formatter = logging.Formatter('%(asctime)s - [BILIBILI] - %(levelname)s - %(message)s')
+    bilibili_handler = logging.StreamHandler()
+    bilibili_handler.setFormatter(bilibili_formatter)
+    bilibili_logger.addHandler(bilibili_handler)
+    bilibili_logger.propagate = False  # 阻止向上传播到 root_logger
 
-    # 评论数据格式化器（只输出消息内容，不包含时间戳和日志级别）
-    comments_formatter = logging.Formatter('%(message)s')
+    # Douyin 的 Handler 和 Formatter
+    douyin_formatter = logging.Formatter('%(asctime)s - [DOUYIN] - %(levelname)s - %(message)s')
+    douyin_handler = logging.StreamHandler()
+    douyin_handler.setFormatter(douyin_formatter)
+    douyin_logger.addHandler(douyin_handler)
+    douyin_logger.propagate = False  # 阻止向上传播到 root_logger
 
-    # 评论数据文件处理器 - 按天轮转，保留7天
-    comments_log_file = os.path.join(LOG_DIR, "bilibili_scrawler.log")
-    comments_file_handler = TimedRotatingFileHandler(
-        comments_log_file,
-        when="midnight",
-        interval=1,
-        backupCount=7,
-        encoding="utf-8"
-    )
-    comments_file_handler.setFormatter(comments_formatter)
-    comments_logger.addHandler(comments_file_handler)
+    # Kuaishou 的 Handler 和 Formatter
+    kuaishou_formatter = logging.Formatter('%(asctime)s - [KUAISHOU] - %(levelname)s - %(message)s')
+    kuaishou_handler = logging.StreamHandler()
+    kuaishou_handler.setFormatter(kuaishou_formatter)
+    kuaishou_logger.addHandler(kuaishou_handler)
+    kuaishou_logger.propagate = False  # 阻止向上传播到 root_logger
 
-    return logger, comments_logger
+    # Xiaohongshu 的 Handler 和 Formatter
+    xiaohongshu_formatter = logging.Formatter('%(asctime)s - [XIAOHONGSHU] - %(levelname)s - %(message)s')
+    xiaohongshu_handler = logging.StreamHandler()
+    xiaohongshu_handler.setFormatter(xiaohongshu_formatter)
+    xiaohongshu_logger.addHandler(xiaohongshu_handler)
+    xiaohongshu_logger.propagate = False  # 阻止向上传播到 root_logger
+
+    return root_logger,bilibili_logger,douyin_logger,kuaishou_logger,xiaohongshu_logger
 
 
 # 初始化日志
-logger, comments_logger = setup_logging()
+logger,bilibili_logger,douyin_logger,kuaishou_logger,xiaohongshu_logger = setup_logging()
 
 # 配置文件路径
 CONFIG_FILE = "./common/config.yaml"
