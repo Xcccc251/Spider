@@ -536,7 +536,7 @@ def get_douyin_user_info_v2(sec_uid):
             }
 
             if "ip_location" in data["user"]:
-                user_info["ip_location"] = parse_ip_location(data["user"]["iplocation"])
+                user_info["ip_location"] = parse_ip_location(data["user"]["ip_location"])
 
             print(user_info)
             return user_info
