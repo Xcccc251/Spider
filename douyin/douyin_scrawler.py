@@ -455,7 +455,7 @@ def get_top100_authors_by_keyword_normal(keyword):
 
 COOKIES = ""
 COOKIES_LOCK = threading.Lock()
-UPDATE_COOKIES_TIME = 3 * 60
+UPDATE_COOKIES_TIME = 60
 
 
 TTWID = ""
@@ -525,8 +525,8 @@ def get_douyin_user_info_v2(sec_uid):
                 "aweme_count": data["user"]["aweme_count"],
                 "nickname": data["user"]["nickname"],
                 "origin_id": data["user"]["unique_id"],
-                "ip_location": parse_ip_location(data["user"]["ip_location"]),
                 "gender": 0,
+                "ip_location": "",
                 "follower_count": data["user"]["mplatform_followers_count"],
                 "register_time": get_register_time_by_sec_uid(sec_uid),
                 "avatar_url": data["user"]["avatar_300x300"]["url_list"][0],
@@ -534,6 +534,9 @@ def get_douyin_user_info_v2(sec_uid):
                 "home_page_url": f"https://www.douyin.com/user/{sec_uid}",
                 "seasons_series": str(get_series_by_sec_uid(sec_uid)),
             }
+
+            if "ip_location" in data["user"]:
+                user_info["ip_location"] = parse_ip_location(data["user"]["iplocation"])
 
             print(user_info)
             return user_info
@@ -594,7 +597,7 @@ def get_register_time_by_sec_uid(sec_uid):
 
         except Exception as e:
             logger.error(f"Unexpected error: {str(e)}", exc_info=True)
-            retreis += 1
+            retries += 1
     return ""
 
 
@@ -724,8 +727,8 @@ def get_first_post_by_sec_uid(sec_uid):
                 # params["msToken"] = '_Pi5TfZSDCvnFo-buA34qoP5JqaR6zAm-K9HRh52GmTASgLMegWAFzOFQy9hg5bldgdfelxcyE0uH1MbjQ-_RzCUKLU6JGtmGkirGy2T1Z73pFlaEKKrqIc6KpD99WZzR0k_B0Q-QwcX-8O-8FHR1pNumB-7razfU59FqeLwJJXWi4_k0rUkn_g='
                 a_bogus = BogusManager.ab_model_2_endpoint(params, kwargs["headers"]["User-Agent"])
                 params["a_bogus"] = a_bogus
+                # url = "https://www.douyin.com/aweme/v1/web/aweme/post/?device_platform=webapp&aid=6383&channel=channel_pc_web&sec_user_id=MS4wLjABAAAAFtX8dU3X3geAXNu-soxYq-2x8SWyfQMjsh7g7QmXBLofW51RBygWTsCcWUJZG8ki&max_cursor=0&locate_query=false&show_live_replay_strategy=1&need_time_list=1&time_list_query=0&whale_cut_token=&cut_version=1&count=18&publish_video_strategy_type=2&from_user_page=1&update_version_code=170400&pc_client_type=1&pc_libra_divert=Mac&support_h265=1&support_dash=1&cpu_core_num=8&version_code=290100&version_name=29.1.0&cookie_enabled=true&screen_width=1024&screen_height=1366&browser_language=zh-CN&browser_platform=MacIntel&browser_name=Edge&browser_version=136.0.0.0&browser_online=true&engine_name=WebKit&engine_version=605.1.15&os_name=Mac+OS&os_version=10.15.7&device_memory=8&platform=PC&downlink=10&effective_type=4g&round_trip_time=50&webid=7490895624801863220&uifid=1092a36a2acc3ae8398deab3fd09104051338a3ad6cb249c7479b2d1664bb2d4631aba278b1aaac3eba7d154f7db37febbd800a49273577b17063855bba3750b564b0b819ea112ecf6028e3484811ab33984626fec9977801e70864b41455ae3353f450a5f9729325f210ebaec6c0713dfe8ff7d2dd4b3d5151c444e04b8e5d6e1722e5b84e7c7da57df080d91ef189350cc0e2ea5620259b279d9eddfa058cf&verifyFp=verify_mbopilj3_ljS9tOsm_k54h_49cL_9HWf_ujM3Uomfpxz4&fp=verify_mbopilj3_ljS9tOsm_k54h_49cL_9HWf_ujM3Uomfpxz4&msToken=cF_Cv5xEng2EeeS4JO8cQg1C37YHILkrfu1eBnHHRB2TwcD0wFc_GFg5Zp8nGwjvXl1zyRyvutfsblUsr4om_TDkn1-OX1MXe72d294Lpo_C6ZTv9B8t5avElLYnEu8FOdmyaTfuAnU2ZD1NjY7MucBk1WBi8xqfJD7zU4sn5iW59L7rSXpHZTY%3D&a_bogus=Q6-VkHyidp8RFV%2Fb8ccPtJll1eyANBuygPixRtBTtPT-T10cYSNI2PtkbxKBsgSU%2FRpkiK17eVUAbDVcKTX0ZF9kwmkkS0hSmsAAVysL2qqfGMJMErfxCwfwCJJaU5XNmKKtr1Uf2UJoIEVALrQu%2FQIJyKnF5bYpMpn6kZzaEIJdZKuIx3Z0iMmg7fnoQs2DFWUieE%3D%3D"
                 headers["Cookie"] = COOKIES
-
                 response = requests.get(url, headers=headers, params=params, proxies=proxies,timeout=4)
                 logger.info(f"Response status code: {response.status_code}")
 
@@ -1170,6 +1173,10 @@ def get_video_detail():
             
 if __name__ == "__main__":
     # get_video_detail()
+    # thread_update()
+    # time.sleep(2)
+    # get_first_post_by_sec_uid("MS4wLjABAAAAtWWWQaTVVEs7pqf-CRozCwm0nzUDeGnMsn6y17M2mBs1ZrMc5IH3AU7nEaURIJtm")
+    # get_first_post_by_sec_uid("MS4wLjABAAAAFtX8dU3X3geAXNu-soxYq-2x8SWyfQMjsh7g7QmXBLofW51RBygWTsCcWUJZG8ki")
     task_douyin(time.perf_counter())
 
 
