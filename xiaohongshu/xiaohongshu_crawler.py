@@ -11,7 +11,7 @@ project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 if project_root not in sys.path:
     sys.path.append(project_root)
 from concurrent.futures import ThreadPoolExecutor
-from bs4 import BeautifulSoup
+# from bs4 import BeautifulSoup
 from common.trino_client import get_creators_by_dt_media, get_tags_by_id_and_media, insert_success_log_by_media, insert_xiaohongshu_user_detail, insert_xiaohongshu_video_details, update_tags_by_id_and_media
 from DrissionPage import ChromiumOptions, ChromiumPage
 from requests.exceptions import ProxyError, Timeout, SSLError,ConnectionError
@@ -307,81 +307,81 @@ def get_xiaohongshu_user_info(user_id):
             time.sleep(1)
     return {} 
 
-def get_xiaohongshu_user_info_by_html(url):
-    retries = 0
-    while retries < 3:
-        proxy = get_random_proxy()
-        logger.info(f"Using proxy: {proxy}")
-        try:
-            proxy_url = f"http://{proxy['ip']}:{proxy['port']}"
-            proxies = {'http': proxy_url, 'https': proxy_url}
-            cookies_str = config_xiaohongshu['COOKIES']
-            headers = {
-                "User-Agent": "Mozilla/5.0 (Linux; Android 6.0; Nexus 5 Build/MRA58N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Mobile Safari/537.36 Edg/134.0.0.0",
-                "Cookie": cookies_str
-            }
-            response = requests.get(url,proxies=proxies)
-            html_content = response.text
-            print(html_content)
-            # 解析 HTML
-            soup = BeautifulSoup(html_content, 'html.parser')
+# def get_xiaohongshu_user_info_by_html(url):
+#     retries = 0
+#     while retries < 3:
+#         proxy = get_random_proxy()
+#         logger.info(f"Using proxy: {proxy}")
+#         try:
+#             proxy_url = f"http://{proxy['ip']}:{proxy['port']}"
+#             proxies = {'http': proxy_url, 'https': proxy_url}
+#             cookies_str = config_xiaohongshu['COOKIES']
+#             headers = {
+#                 "User-Agent": "Mozilla/5.0 (Linux; Android 6.0; Nexus 5 Build/MRA58N) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/134.0.0.0 Mobile Safari/537.36 Edg/134.0.0.0",
+#                 "Cookie": cookies_str
+#             }
+#             response = requests.get(url,proxies=proxies)
+#             html_content = response.text
+#             print(html_content)
+#             # 解析 HTML
+#             soup = BeautifulSoup(html_content, 'html.parser')
 
-            # 提取用户信息
-            user_info = {}
+#             # 提取用户信息
+#             user_info = {}
 
-            # 用户昵称
-            user_nickname = soup.find('div', class_='user-name')
-            if user_nickname:
-                user_info['nickname'] = user_nickname.get_text(strip=True)
+#             # 用户昵称
+#             user_nickname = soup.find('div', class_='user-name')
+#             if user_nickname:
+#                 user_info['nickname'] = user_nickname.get_text(strip=True)
 
-            # 小红书号
-            user_redId = soup.find('span', class_='user-redId')
-            if user_redId:
-                user_info['redId'] = user_redId.get_text(strip=True)
+#             # 小红书号
+#             user_redId = soup.find('span', class_='user-redId')
+#             if user_redId:
+#                 user_info['redId'] = user_redId.get_text(strip=True)
 
-            # IP属地
-            user_IP = soup.find('span', class_='user-IP')
-            if user_IP:
-                user_info['IP'] = user_IP.get_text(strip=True)
+#             # IP属地
+#             user_IP = soup.find('span', class_='user-IP')
+#             if user_IP:
+#                 user_info['IP'] = user_IP.get_text(strip=True)
 
-            # 用户描述
-            user_desc = soup.find('div', class_='user-desc')
-            if user_desc:
-                user_info['description'] = user_desc.get_text(strip=True)
+#             # 用户描述
+#             user_desc = soup.find('div', class_='user-desc')
+#             if user_desc:
+#                 user_info['description'] = user_desc.get_text(strip=True)
 
-            # 用户标签
-            user_tags = []
-            tag_items = soup.find_all('div', class_='tag-item')
+#             # 用户标签
+#             user_tags = []
+#             tag_items = soup.find_all('div', class_='tag-item')
 
-            # 使用正则表达式匹配
-            match = re.search(r'xlink:href="#([^"]+)"', str(tag_items[0]))
-            if match:
-                gender = match.group(1)
-                print(gender)  
-            user_info["gender"] = gender
+#             # 使用正则表达式匹配
+#             match = re.search(r'xlink:href="#([^"]+)"', str(tag_items[0]))
+#             if match:
+#                 gender = match.group(1)
+#                 print(gender)  
+#             user_info["gender"] = gender
 
-            for tag in tag_items:
-                user_tags.append(tag.get_text(strip=True))
-            if user_tags:
-                user_info['tags'] = user_tags
+#             for tag in tag_items:
+#                 user_tags.append(tag.get_text(strip=True))
+#             if user_tags:
+#                 user_info['tags'] = user_tags
 
-            # 用户数据（关注、粉丝、获赞与收藏）
-            data_items = soup.find_all('div', class_='user-interactions')[0].find_all('div')
-            user_data = {}
-            for item in data_items:
-                count = item.find('span', class_='count')
-                shows = item.find('span', class_='shows')
-                if count and shows:
-                    user_data[shows.get_text(strip=True)] = count.get_text(strip=True)
-            if user_data:
-                user_info['data'] = user_data
+#             # 用户数据（关注、粉丝、获赞与收藏）
+#             data_items = soup.find_all('div', class_='user-interactions')[0].find_all('div')
+#             user_data = {}
+#             for item in data_items:
+#                 count = item.find('span', class_='count')
+#                 shows = item.find('span', class_='shows')
+#                 if count and shows:
+#                     user_data[shows.get_text(strip=True)] = count.get_text(strip=True)
+#             if user_data:
+#                 user_info['data'] = user_data
 
-            # 输出提取的用户信息
-            print(user_info)
-            return
-        except Exception as e:
-            retries += 1
-            logger.error(f"Error: {e}")    
+#             # 输出提取的用户信息
+#             print(user_info)
+#             return
+#         except Exception as e:
+#             retries += 1
+#             logger.error(f"Error: {e}")    
 
 def get_new_cookies():
     cookies = config_xiaohongshu['COOKIES'] + 'path=/; domain=.xiaohongshu.com;'
