@@ -1,16 +1,18 @@
+import datetime
 import sys
 import os
-
 # 获取当前文件所在目录的父目录（即项目根目录）
 project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 if project_root not in sys.path:
     sys.path.append(project_root)
 
+import execjs
 import requests
 import yaml
 import time
 import random
 from douyin.abogus import ABogus as AB
+from douyin.xbogus import XBogus as XB
 from urllib.parse import urlencode, quote
 from pydantic import BaseModel, Field
 
@@ -24,9 +26,58 @@ class BogusManager:
         try:
             ab_value = AB().get_value(params, )
         except Exception as e:
-            raise RuntimeError("生成A-Bogus失败: {0})".format(e))
+            print("生成A-Bogus失败: {0})".format(e))
+        a_bogus = quote(ab_value, safe='')
+        return a_bogus
+    # 字典方法生成X-Bogus参数
+    @classmethod
+    def xb_model_2_endpoint(cls, base_endpoint: str, params: dict, user_agent: str) -> str:
+        if not isinstance(params, dict):
+            raise TypeError("参数必须是字典类型")
 
-        return quote(ab_value, safe='')
+        param_str = "&".join([f"{k}={v}" for k, v in params.items()])
+
+        try:
+            xb_value = XB(user_agent).getXBogus(param_str)
+        except Exception as e:
+            print("生成X-Bogus失败: {0})".format(e))
+
+        # 检查base_endpoint是否已有查询参数 (Check if base_endpoint already has query parameters)
+        separator = "&" if "?" in base_endpoint else "?"
+
+        final_endpoint = f"{base_endpoint}{separator}{param_str}&X-Bogus={xb_value[1]}"
+
+        return final_endpoint
+
+
+douyin_sign_obj = execjs.compile(open('static/douyin.js', encoding='utf-8-sig').read())
+
+def get_a_bogus_from_js(params: str, user_agent: str):
+    """
+    通过js获取 a_bogus 参数
+    Args:
+        url:
+        params:
+        user_agent:
+
+    Returns:
+
+    """
+    sign_js_name = "sign_datail"
+
+    return douyin_sign_obj.call(sign_js_name, params, user_agent)
+
+def gen_a_bogus(params: dict, user_agent: str) -> str:
+    ab = AB()
+    if not isinstance(params, dict):
+        raise TypeError("参数必须是字典类型")
+
+    try:
+        ab_value = ab.get_value(params, )
+    except Exception as e:
+        print("生成A-Bogus失败: {0})".format(e))
+    a_bogus = quote(ab_value, safe='')
+    return a_bogus    
 
 class BaseRequestModel(BaseModel):
     aid: str = "6383"
@@ -69,6 +120,30 @@ class PostDetail(BaseRequestModel):
     aweme_id: str
 
 
+
+def get_timestamp(unit: str = "milli"):
+    """
+    根据给定的单位获取当前时间 (Get the current time based on the given unit)
+
+    Args:
+        unit (str): 时间单位，可以是 "milli"、"sec"、"min" 等
+            (The time unit, which can be "milli", "sec", "min", etc.)
+
+    Returns:
+        int: 根据给定单位的当前时间 (The current time based on the given unit)
+    """
+
+    now = datetime.datetime.utcnow() - datetime.datetime(1970, 1, 1)
+    if unit == "milli":
+        return int(now.total_seconds() * 1000)
+    elif unit == "sec":
+        return int(now.total_seconds())
+    elif unit == "min":
+        return int(now.total_seconds() / 60)
+    else:
+        raise ValueError("Unsupported time unit")
+
+
 def gen_verify_fp() -> str:
     """
     生成verifyFp 与 s_v_web_id (Generate verifyFp)
@@ -101,40 +176,8 @@ def gen_verify_fp() -> str:
 def gen_s_v_web_id() -> str:
     return gen_verify_fp()
 
-
-
-
-
-
-
-
-
-
-
 with open(f"./douyin/douyin_config.yaml", "r", encoding="utf-8") as f:
     config = yaml.safe_load(f)
-# def main():
-#     proxy = get_random_proxy()
-#     proxy_url = f"http://{proxy['ip']}:{proxy['port']}"
-#     proxies = {'http': proxy_url, 'https': proxy_url}
-#     logger.info(f"Using proxy: {proxy}")
-#
-#     aweme_id = '7494335111656115491'
-#     params = PostDetail(aweme_id=aweme_id)
-#     UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/90.0.4430.212 Safari/537.36"
-#     kwargs = get_douyin_headers()
-#     headers = kwargs["headers"]
-#     params_dict = params.dict()
-#     params_dict['msToken'] = ''
-#     a_bogus = BogusManager.ab_model_2_endpoint(params_dict, UA)
-#     url = f"https://www.douyin.com/aweme/v1/web/aweme/detail/?{urlencode(params_dict)}&a_bogus={a_bogus}"
-#     update_cookies()
-#     # headers["Cookie"] = COOKIES
-#     response = requests.get(url,headers = headers,proxies=proxies)
-#     print(url)
-#     print(response.status_code)
-#     print(response.json())
-
 def get_douyin_headers():
     douyin_config = config["TokenManager"]["douyin"]
     kwargs = {
@@ -147,8 +190,3 @@ def get_douyin_headers():
         "proxies": {"http://": douyin_config["proxies"]["http"], "https://": douyin_config["proxies"]["https"]},
     }
     return kwargs
-
-
-#
-# if __name__ == '__main__':
-#     main()

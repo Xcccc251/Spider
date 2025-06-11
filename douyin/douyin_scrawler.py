@@ -1,6 +1,8 @@
 import json
+import random
 import sys
 import os
+from urllib.parse import urlencode
 
 # 获取当前文件所在目录的父目录（即项目根目录）
 project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
@@ -15,13 +17,14 @@ from datetime import datetime, timedelta
 import requests
 import yaml
 from requests.exceptions import ProxyError, Timeout, SSLError
-
+import httpx
+from httpx import Response
 from common import feishu_api
 from common.oss import OSSManager, get_token
 from common.start import INSERT_TRINO_LOCK, get_random_proxy, douyin_logger, add_proxy_to_blacklist, config, THIS_UPDATE_TIME
 
 from common.trino_client import  get_creators_by_dt_media, get_previous_day_update_creators_by_media, get_tags_by_id_and_media, insert_douyin_user_detail, insert_douyin_video_details, insert_success_log_by_media, update_tags_by_id_and_media
-from douyin.utils import BogusManager
+from douyin.utils import BogusManager, gen_a_bogus, get_a_bogus_from_js, get_timestamp
 
 DEFAULT_PARAMS = {
     'device_platform': "webapp",
@@ -71,8 +74,7 @@ def get_douyin_headers():
             "User-Agent": douyin_config["headers"]["User-Agent"],
             "Referer": douyin_config["headers"]["Referer"],
             "Cookie": douyin_config["headers"]["Cookie"],
-        },
-        "proxies": {"http://": douyin_config["proxies"]["http"], "https://": douyin_config["proxies"]["https"]},
+        }
     }
     return kwargs
 
@@ -271,8 +273,6 @@ def get_top100_posts_by_keyword_normal(keyword):
                     'msToken': 'gPazFU7zvRy2fx5JYWnXaR3yCzwi2iXSbUJHiGGkyXoW8NIJ06cGTwyQsEzkVpmfr9uZfsNhhctq_k_byR87aMpd9yNkSI0diSAw6Nfm62H0PWjRKevlqjenVI7K7w==',
                     'a_bogus': 'mXmZMdzgdDfiDDWX5VcLfY3q6WB3Y/R30CPYMD2f7dVrng39HMOH9exoM3zvDpRjLG/lIeujy4hbO3KprQVHMZwf9W0L/252sESkKl5Q5xSSs1X9eghgJ0hwmkt5SMx2RvB-rOXgqwlHFmym09oHmhK4bIOwu3GMEE==',
                 }
-                a_bogus = BogusManager.ab_model_2_endpoint(params, kwargs["headers"]["User-Agent"])
-                params["a_bogus"] = a_bogus
                 headers["Cookie"] = ""
                 print("------------------------------------")
                 print(f"offset:{params['offset']}")
@@ -379,8 +379,6 @@ def get_top100_posts_by_keyword(keyword):
                     'round_trip_time': '50',
                     'webid': '7372443638851700278',
                 }
-                a_bogus = BogusManager.ab_model_2_endpoint(params, kwargs["headers"]["User-Agent"])
-                params["a_bogus"] = a_bogus
                 headers["Cookie"] = ""
                 print("------------------------------------")
                 print(f"offset:{params['offset']}")
@@ -453,13 +451,44 @@ def get_top100_authors_by_keyword_normal(keyword):
     print(authors_dict.values())
     return list(authors_dict.values())
 
-COOKIES = ""
+COOKIES = config_douyin["TokenManager"]["douyin"]["headers"]["Cookie"]
+COOKIES_LOGIN = config_douyin["TokenManager"]["douyin"]["headers"]["Cookie-Login"]
+
 COOKIES_LOCK = threading.Lock()
-UPDATE_COOKIES_TIME = 60
+UPDATE_COOKIES_TIME = 90
 
 
 TTWID = ""
 TTWID_LOCK = threading.Lock()
+
+
+def gen_ttwid_login() -> str:
+    global TTWID
+    douyin_logger.info("更新ttwid_login中 ......")
+    retries = 0
+    max_retries = 3
+    while retries < 3:
+        proxy = get_random_proxy()
+        try:
+            proxy_url = f"http://{proxy['ip']}:{proxy['port']}"
+            proxies = {'http': proxy_url, 'https': proxy_url}
+            headers = {
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/90.0.4430.212 Safari/537.36",
+                "Cookie": f"__ac_signature=_02B4Z6wo00f01XEYf2gAAIDAWBzhFg5L96FxKHvAADQSa4; ttwid={TTWID}; enter_pc_once=1; UIFID_TEMP=750f6e51337de6ac00110e67d7b208d4484528b0becad6c584ba6ece6ce7703a5752f8e39b0ba6e1079462b867f4c7dda37c6f1736fb483f0eb8cd7907f999e6048b1c082e24cdfcc8c78ead98a7aef6; s_v_web_id=verify_mbrche3p_qLtYKnUZ_Gxhu_4LLS_9DfV_fhhNF4yP1Sd9; hevc_supported=true; fpk1=U2FsdGVkX19l6RwXw/CiFAvWqJWCNKbLatj1zGqNVhkR8EJu9NcMEZD83gMJf2l6V1XAJgbcktIjuyHf9prVdg==; fpk2=94176c67796dfc38822d13202360e8de; strategyABtestKey=%221749609769.881%22; passport_csrf_token=ca879ed1c9a288b177ae0ba7bd617127; passport_csrf_token_default=ca879ed1c9a288b177ae0ba7bd617127; __security_mc_1_s_sdk_crypt_sdk=a97e4602-4fdf-8746; __security_mc_1_s_sdk_cert_key=82c55d98-40c5-9fe2; bd_ticket_guard_client_web_domain=2; is_dash_user=1; volume_info=%7B%22isUserMute%22%3Afalse%2C%22isMute%22%3Atrue%2C%22volume%22%3A0.875%7D; UIFID=750f6e51337de6ac00110e67d7b208d4484528b0becad6c584ba6ece6ce7703a5752f8e39b0ba6e1079462b867f4c7ddcc46d844b7d1812befce31cbe30c9a2c5592335f66f2930588324db296b6e392351a4450614b7994893ea73f40c18804b3b255689806fef9dc3e5d79e2fdcff5c52b8f7e807a488e49b06edf76d89d7cffba1e7111e9516548eed8f7c6f8354fad64062000210eff86db346fc1d551f0; douyin.com; device_web_cpu_core=8; device_web_memory_size=8; xgplayer_user_id=519154218589; xg_device_score=7.495228914558955; stream_player_status_params=%22%7B%5C%22is_auto_play%5C%22%3A0%2C%5C%22is_full_screen%5C%22%3A0%2C%5C%22is_full_webscreen%5C%22%3A0%2C%5C%22is_mute%5C%22%3A1%2C%5C%22is_speed%5C%22%3A1%2C%5C%22is_visible%5C%22%3A0%7D%22; download_guide=%223%2F20250611%2F0%22; __ac_nonce=068492284006d2691bd55; gulu_source_res=eyJwX2luIjoiMWNkZWMwMzk4N2I2YTY3MTBmNjVkZjViMzdhYzFkZWRkZmIzZmE2ZDBjM2ZkZjlhM2UzMjVlYWZmZDQwYTIxOSJ9; FORCE_LOGIN=%7B%22videoConsumedRemainSeconds%22%3A180%2C%22isForcePopClose%22%3A1%7D; biz_trace_id=52d983a8; sdk_source_info=7e276470716a68645a606960273f276364697660272927676c715a6d6069756077273f276364697660272927666d776a68605a607d71606b766c6a6b5a7666776c7571273f275e58272927666a6b766a69605a696c6061273f27636469766027292762696a6764695a7364776c6467696076273f275e582729277672715a646971273f2763646976602729277f6b5a666475273f2763646976602729276d6a6e5a6b6a716c273f2763646976602729276c6b6f5a7f6367273f27636469766027292771273f273030343135323637333c313234272927676c715a75776a716a666a69273f2763646976602778; bit_env=NpDeYrPRlXe_1pSWQpDN3ePy8vp21Ib-uhcq7__HuzTIgGI2UDjQY7c5ugqW_Hj85OD3k5VBuiAqyYJDz6Zw_PDSOTwrmWsW1x-_idlYlfVYR6agAI78laIBWxAAceWXmXt3gB2yv0mh6pjMyPVywJEeLmd6NMiy-PCVUAfU7odqWPp9ECgslQUL4y3WEGcHMtgYzxjD_qgpps5Zf7H-1C_Wnvarj5CTopokXfGPfL-1y_uWXYdNBiFcOdQCMVQd6K3Bf9o-jDgqpQf13QnwSr4kQLrq0942UpivpPuQ-jqFPSmZwsPLbwiw1eGrZvYcdJO5K-cztFW_I9BypoSrLuzSVDuVpLKxGe-kd4Ay7ANA_BBWUD9smbvtdR5nrAeG58loTeJyxhfWG-V8NLRw-cmEco5_D_B3bLf9sfoHlDXky6sa7PJ_NuKNWNg3nMiQehBH4oVw5GFrEw1xE_KSHMgGaBTvb9OXCFhMr_EEGu8m2FM5kYewaweCJQAnXZCYX_LZjxBuk3wsXtP4vYxjPxQddLPEsuRz__gFyOdvg5mT88LJJH4F7c5JtSwGVyUy; passport_assist_user=CkH2jyj7SHi-QTAJmWi4jUNtMEMe9tyaZ_f4pTerwLImLUYO4biax8mSfi4Gn9vUIxqDT7jGvQFAZRDQPLjJ-4GPQhpKCjwAAAAAAAAAAAAATxqZ_B43mBJMrzpKNFTXpkHZOH-Tf-9ZZS-SUBnduq1fis0Vxhjay71zD_Z1pcTMCNgQ--XzDRiJr9ZUIAEiAQMi38VD; n_mh=gwpzYVrBdls7OMUnSxJJZsA6_ublnzn4n530AV7Tr00; sid_guard=1d3df6ff0769e9c246fbb9b2a4dcfdbc%7C1749623746%7C5184000%7CSun%2C+10-Aug-2025+06%3A35%3A46+GMT; uid_tt=045eaf6c34a1bc4c78195a9cf7166004; uid_tt_ss=045eaf6c34a1bc4c78195a9cf7166004; sid_tt=1d3df6ff0769e9c246fbb9b2a4dcfdbc; sessionid=1d3df6ff0769e9c246fbb9b2a4dcfdbc; sessionid_ss=1d3df6ff0769e9c246fbb9b2a4dcfdbc; is_staff_user=false; sid_ucp_v1=1.0.0-KDlkMWQxMmY3OWJmZDQ2MzUyZWVlMWVjYWY5NjlhYzMyOTBlMGVlMzIKIQiA_uDq4M2AAxDCx6TCBhjvMSAMMLyqg6cGOAdA9AdIBBoCbHEiIDFkM2RmNmZmMDc2OWU5YzI0NmZiYjliMmE0ZGNmZGJj; ssid_ucp_v1=1.0.0-KDlkMWQxMmY3OWJmZDQ2MzUyZWVlMWVjYWY5NjlhYzMyOTBlMGVlMzIKIQiA_uDq4M2AAxDCx6TCBhjvMSAMMLyqg6cGOAdA9AdIBBoCbHEiIDFkM2RmNmZmMDc2OWU5YzI0NmZiYjliMmE0ZGNmZGJj; login_time=1749623746141; SelfTabRedDotControl=%5B%5D; FOLLOW_NUMBER_YELLOW_POINT_INFO=%22MS4wLjABAAAA80u-K6ZCISqz6vVX0_d7rhDM0qCkHiidkrfAF8F1bAAgPVM85ML1CvB-5FA_HU88%2F1749657600000%2F0%2F1749623747363%2F0%22; _bd_ticket_crypt_cookie=6654c1dfc9c543f030ede540babf29e3; __security_mc_1_s_sdk_sign_data_key_web_protect=2954f1d5-40e9-abf2; __security_server_data_status=1; publish_badge_show_info=%220%2C0%2C0%2C1749623752119%22; dy_swidth=1024; dy_sheight=1366; IsDouyinActive=true; stream_recommend_feed_params=%22%7B%5C%22cookie_enabled%5C%22%3Atrue%2C%5C%22screen_width%5C%22%3A1024%2C%5C%22screen_height%5C%22%3A1366%2C%5C%22browser_online%5C%22%3Atrue%2C%5C%22cpu_core_num%5C%22%3A8%2C%5C%22device_memory%5C%22%3A8%2C%5C%22downlink%5C%22%3A10%2C%5C%22effective_type%5C%22%3A%5C%224g%5C%22%2C%5C%22round_trip_time%5C%22%3A100%7D%22; home_can_add_dy_2_desktop=%221%22; bd_ticket_guard_client_data=eyJiZC10aWNrZXQtZ3VhcmQtdmVyc2lvbiI6MiwiYmQtdGlja2V0LWd1YXJkLWl0ZXJhdGlvbi12ZXJzaW9uIjoxLCJiZC10aWNrZXQtZ3VhcmQtcmVlLXB1YmxpYy1rZXkiOiJCTW5CMUV1Z05EMEticm1UaUNBdWczOW9FU3dPQ3RIU2pCRzJuWnlDTVlJNGpESS9tQnFMcGRCa0JKMVFjeXpTdldHTTdGVDlUUVlhRTNVQUJEWEJqZ1E9IiwiYmQtdGlja2V0LWd1YXJkLXdlYi12ZXJzaW9uIjoyfQ%3D%3D; passport_fe_beating_status=true; odin_tt=58ae809c449b8663ac80a52ecf5d5b84d9f1b2bc500c33df06d11bd71af46824a991160889321a5b5de604b688cd2b465046384e92cf8b3e1bec07f62e39be3e"
+            }
+            url = config_douyin["TokenManager"]["douyin"]["ttwid"]["url"]
+            data = config_douyin["TokenManager"]["douyin"]["ttwid"]["data"]
+            response = requests.post(url, headers=headers, data=data ,proxies=proxies)
+            with TTWID_LOCK:
+                TTWID = response.cookies["ttwid"]
+            douyin_logger.info(f"获取ttwid_login成功: {TTWID}")
+            return TTWID
+
+        except Exception as e:
+            douyin_logger.error(f"获取ttwid_login时出错: {e}")
+            retries += 1
+            time.sleep(5)
+            continue
 
 def gen_ttwid() -> str:
     global TTWID
@@ -468,17 +497,15 @@ def gen_ttwid() -> str:
     max_retries = 3
     while retries < 3:
         proxy = get_random_proxy()
-        douyin_logger.info(f"Attempt {retries + 1}/{max_retries} with proxy: {proxy}")
         try:
             proxy_url = f"http://{proxy['ip']}:{proxy['port']}"
             proxies = {'http': proxy_url, 'https': proxy_url}
             headers = {
-                "User-Agent": "Mozilla/5.0 (Linux; Android 13; SM-G981B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/116.0.0.0 Mobile Safari/537.36",
+                "User-Agent": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/90.0.4430.212 Safari/537.36",
             }
             url = config_douyin["TokenManager"]["douyin"]["ttwid"]["url"]
             data = config_douyin["TokenManager"]["douyin"]["ttwid"]["data"]
-            response = requests.post(url, headers=headers, data=data, proxies=proxies)
-            douyin_logger.info(f"Response status code: {response.status_code}")
+            response = requests.post(url, headers=headers, data=data ,proxies=proxies)
             with TTWID_LOCK:
                 TTWID = response.cookies["ttwid"]
             douyin_logger.info(f"获取ttwid成功: {TTWID}")
@@ -501,25 +528,18 @@ def get_douyin_user_info_v2(sec_uid):
             proxies = {'http': proxy_url, 'https': proxy_url}
             kwargs = get_douyin_headers()
             headers = kwargs["headers"]
-            headers["User-Agent"] = "Mozilla/5.0 (Linux; Android 13; SM-G981B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/116.0.0.0 Mobile Safari/537.36"
+            # headers["User-Agent"] = "Mozilla/5.0 (Linux; Android 13; SM-G981B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/116.0.0.0 Mobile Safari/537.36"
 
-            search_url = "https://www.douyin.com/aweme/v1/web/user/profile/other/"
-            params = {
-                "aid": "6383",
-                "channel": "channel_pc_web",
-                "sec_user_id": sec_uid,
-                "search_channel": "user",
-                "offset": "0",
-                "count": "10",
-                "publish_video_strategy_type": "2",
-                "version_code": "170400",
-                "version_name": "17.4.0"
-            }
+            params = DEFAULT_PARAMS.copy()
+            params["sec_user_id"] = sec_uid
+            endpoint = BogusManager.xb_model_2_endpoint("https://www.douyin.com/aweme/v1/web/user/profile/other/",params,kwargs["headers"]["User-Agent"])
             headers["Cookie"] = COOKIES
-            response = requests.get(search_url, headers=headers, params=params, proxies=proxies,timeout=4)
+            # headers["Cookie"] = "ttwid=1%7ClPeq6t5UxjR4_B9czB03RHtqO9UUqaJ0SjP9ThIWJdw%7C1749522040%7C4f1846f9e29d04249c312cda047d31eace74c7c53055d52e789ba2d1024e9d49; volume_info=%7B%22volume%22%3A0.6%2C%22isMute%22%3Afalse%7D; is_dash_user=1; FORCE_LOGIN=%7B%22videoConsumedRemainSeconds%22%3A180%2C%22isForcePopClose%22%3A1%7D; IsDouyinActive=true; hevc_supported=true; home_can_add_dy_2_desktop=%220%22; stream_recommend_feed_params=%22%7B%5C%22cookie_enabled%5C%22%3Atrue%2C%5C%22screen_width%5C%22%3A1470%2C%5C%22screen_height%5C%22%3A956%2C%5C%22browser_online%5C%22%3Atrue%2C%5C%22cpu_core_num%5C%22%3A8%2C%5C%22device_memory%5C%22%3A0%2C%5C%22downlink%5C%22%3A%5C%22%5C%22%2C%5C%22effective_type%5C%22%3A%5C%22%5C%22%2C%5C%22round_trip_time%5C%22%3A0%7D%22; dy_sheight=956; dy_swidth=1470; enter_pc_once=1; biz_trace_id=2868104a; bd_ticket_guard_client_data=eyJiZC10aWNrZXQtZ3VhcmQtdmVyc2lvbiI6MiwiYmQtdGlja2V0LWd1YXJkLWl0ZXJhdGlvbi12ZXJzaW9uIjoxLCJiZC10aWNrZXQtZ3VhcmQtcmVlLXB1YmxpYy1rZXkiOiJCR1RGb1lLT0s4bnMwL0JLNUo1NEc0Z0EwMzRJRVk3UHNpMG03ZnJMZENhSUh0V1loMW9EdHdGQ1orK01Fak84MFhEMG1hRE9kcVpmL1hFRTFmMHZCMFU9IiwiYmQtdGlja2V0LWd1YXJkLXdlYi12ZXJzaW9uIjoyfQ%3D%3D; bd_ticket_guard_client_web_domain=2; stream_player_status_params=%22%7B%5C%22is_auto_play%5C%22%3A0%2C%5C%22is_full_screen%5C%22%3A0%2C%5C%22is_full_webscreen%5C%22%3A1%2C%5C%22is_mute%5C%22%3A0%2C%5C%22is_speed%5C%22%3A1%2C%5C%22is_visible%5C%22%3A0%7D%22; device_web_memory_size=-1; douyin.com=; __security_mc_1_s_sdk_cert_key=280a9261-4247-865b; __security_mc_1_s_sdk_crypt_sdk=205b109a-4955-8e8a; __security_mc_1_s_sdk_sign_data_key_web_protect=a4eab462-4967-928f; __ac_nonce=06847e688007a2a151d22; __ac_signature=_02B4Z6wo00f01p1k68wAAIDB-375pR0EqIqdVO9AAM8r09; xg_device_score=7.6; download_guide=%223%2F20250610%2F1%22; passport_csrf_token=9510b73fcaff44954d3b91d5f32983bf; passport_csrf_token_default=9510b73fcaff44954d3b91d5f32983bf; strategyABtestKey=%221749523184.362%22; s_v_web_id=verify_mbpwa1ky_x83p7Yx5_gFRR_4n9v_Awly_KIjhRqbOQaE0; WallpaperGuide=%7B%22showTime%22%3A1749095892392%2C%22closeTime%22%3A0%2C%22showCount%22%3A1%2C%22cursor1%22%3A10%2C%22cursor2%22%3A2%7D; device_web_cpu_core=8; odin_tt=178567d8cf94f4de7bbb23f198f7d7eae8c40bb110445fc0e17391ded5711217adf6c89711a0ddba097b32fe48da2e1060d635b8d7761b0de2bb203d4ce9cfce8f6d81544adfa0db3488c0bc24f5597b; __security_mc_1_s_sdk_sign_data_key_sso=797dcba1-49d1-930a; SEARCH_RESULT_LIST_TYPE=%22multi%22; SearchMultiColumnLandingAbVer=2; xgplayer_user_id=364958318589; UIFID=0dc278b5ee1a9490bcb11e245f69d82a6711f73c24592a7abb7a84f4dbcd6cc1c159d92a5ccb0d43900cb2e72ff070be3df056d46481946ba59ae894b3b760b89d348bb70d28c5e6cbf9b15408057ba76495102bb02976a6a45c1ec25de95672888f7bff061514015417864c4f9eb4b9b71a56c4e781f66c14c4f186b1846fd577d3bd23e7c64a1c2b2b471341ef0e2e003b1b5ac3dad0566b837286e98debd1; fpk1=U2FsdGVkX1/MGDZkkbI9zhoo5P2I0uhRISMuJ4h6dCTfAbvR6hE2vSZURJF28vdKVHd/BZgQekGUbCExd1BxEA==; fpk2=43544f0c81a090558dc27390694769b1; UIFID_TEMP=0dc278b5ee1a9490bcb11e245f69d82a6711f73c24592a7abb7a84f4dbcd6cc1791064fa0e0219e30c84395f6ce851f02ae9c31abccb39dbfaca38e8e22c712338bc7f515ed23fec69db9887e217b0f1"
+
+            response = requests.get(endpoint, headers=headers, proxies=proxies,timeout=4)
             douyin_logger.info(f"Response status code: {response.status_code}")
             response.raise_for_status()
-            data = response.json()
+            data = response.json() 
             user_info = {
                 "sec_uid": sec_uid,
                 "aweme_count": data["user"]["aweme_count"],
@@ -547,6 +567,7 @@ def get_douyin_user_info_v2(sec_uid):
 
         except Exception as e:
             douyin_logger.error(f"Unexpected error: {str(e)}", exc_info=True)
+            print(response.json())
             retries += 1
             break
     return {}
@@ -558,32 +579,25 @@ def get_register_time_by_sec_uid(sec_uid):
         proxy = get_random_proxy()
         douyin_logger.info(f"Attempt {retries + 1}/{max_retries} with proxy: {proxy}")
         try:
-            kwargs = get_douyin_headers()
-            headers = kwargs["headers"]
             proxy_url = f"http://{proxy['ip']}:{proxy['port']}"
             proxies = {'http': proxy_url, 'https': proxy_url}
-            headers = {
-                "User-Agent": "Mozilla/5.0 (Linux; Android 13; SM-G981B) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/116.0.0.0 Mobile Safari/537.36",
-            }
+            kwargs = get_douyin_headers()
+            headers = kwargs["headers"]
             url = "https://www.douyin.com/aweme/v1/web/aweme/post"
-            now_timestamp = str(int(datetime.now().timestamp() * 1000))
-            params = {
-                "max_cursor": 0,
-                "aid": "6383",
-                "sec_user_id": sec_uid,
-                "count": 30,
-                "forward_anchor_cursor": '1362275200000',
-                "forward_end_cursor": now_timestamp,
-                "publish_video_strategy_type": "2",
-            }
-
-
-            a_bogus = BogusManager.ab_model_2_endpoint(params, kwargs["headers"]["User-Agent"])
-            params["a_bogus"] = a_bogus
+            params = DEFAULT_PARAMS.copy()
+            params["sec_user_id"] = sec_uid
+            params["max_cursor"] = 0
+            params["count"] = 18
+            params["forward_anchor_cursor"] = '1362275200000' 
+            params["forward_end_cursor"] = str(int(datetime.now().timestamp() * 1000))
+            params["publish_video_strategy_type"] = "2"
+            params["msToken"] = ''
+            a_bogus = gen_a_bogus(params, kwargs["headers"]["User-Agent"])
             headers["Cookie"] = COOKIES
 
+            endpoint = f"https://www.douyin.com/aweme/v1/web/aweme/post/?{urlencode(params)}&a_bogus={a_bogus}"
+            response = requests.get(endpoint, headers = headers, proxies=proxies)
 
-            response = requests.get(url, headers=headers, params=params, proxies=proxies,timeout=4)
             douyin_logger.info(f"Response status code: {response.status_code}")
             if len(response.json()["aweme_list"]) > 0:
                 for item in reversed(response.json()["aweme_list"]):
@@ -623,8 +637,43 @@ def get_video_link(sec_uid,aweme_id):
 
 
 def hashtags_to_array(tag_string) -> list:
-
     return [tag.strip('#').strip() for tag in tag_string.split() if tag.startswith('#')]
+
+
+def parse_json(response: Response) -> dict:
+    """解析JSON响应对象 (Parse JSON response object)
+    Args:
+        response (Response): 原始响应对象 (Raw response object)
+
+    Returns:
+        dict: 解析后的JSON数据 (Parsed JSON data)
+    """
+    if (
+            response is not None
+            and isinstance(response, Response)
+            and response.status_code == 200
+    ):
+        try:
+            return response.json()
+        except json.JSONDecodeError as e:        
+            # 尝试使用正则表达式匹配response.text中的json数据
+            match = re.search(r"\{.*\}", response.text)
+            try:
+                return json.loads(match.group())
+            except json.JSONDecodeError as e:
+                douyin_logger.error("解析 {0} 接口 JSON 失败： {1}".format(response.url, e))
+                raise TypeError("解析JSON数据失败")
+    else:
+        if isinstance(response, Response):
+            douyin_logger.error(
+                "获取数据失败。状态码: {0}".format(response.status_code)
+            )
+        else:
+            douyin_logger.error("无效响应类型。响应类型: {0}".format(type(response)))
+
+        douyin_logger.error("获取数据失败")
+        raise TypeError("解析JSON数据失败")
+
 
 def get_posts_by_sec_uid(sec_uid):
     video_list = []
@@ -646,24 +695,26 @@ def get_posts_by_sec_uid(sec_uid):
                 kwargs = get_douyin_headers()
                 headers = kwargs["headers"]
                 url = "https://www.douyin.com/aweme/v1/web/aweme/post"
-                params = DEFAULT_PARAMS
+                params = DEFAULT_PARAMS.copy()
                 params["sec_user_id"] = sec_uid
                 params["max_cursor"] = max_cursor
+                print(f"max_cursor:{max_cursor}")
                 params["count"] = 30
-                # params["msToken"] = '_Pi5TfZSDCvnFo-buA34qoP5JqaR6zAm-K9HRh52GmTASgLMegWAFzOFQy9hg5bldgdfelxcyE0uH1MbjQ-_RzCUKLU6JGtmGkirGy2T1Z73pFlaEKKrqIc6KpD99WZzR0k_B0Q-QwcX-8O-8FHR1pNumB-7razfU59FqeLwJJXWi4_k0rUkn_g='
-                a_bogus = BogusManager.ab_model_2_endpoint(params, kwargs["headers"]["User-Agent"])
-                params["a_bogus"] = a_bogus
-                headers["Cookie"] = COOKIES
-
-                response = requests.get(url, headers=headers, params=params, proxies=proxies,timeout=4)
-                douyin_logger.info(f"Response status code: {response.status_code}")
+                a_bogus = gen_a_bogus(params, kwargs["headers"]["User-Agent"])
+                print(a_bogus)
+                headers["Cookie"] = COOKIES_LOGIN + "; ttwid=" + TTWID
+                
+                endpoint = f"https://www.douyin.com/aweme/v1/web/aweme/post/?{urlencode(params)}&a_bogus={a_bogus}"
+                
+                response = requests.get(endpoint, headers=headers, proxies=proxies,timeout=10)
 
                 result = response.json()
+
                 max_cursor = result["max_cursor"]
                 has_more = result["has_more"]
-                print(has_more)
                 length = len(result["aweme_list"])
-                print(f"{length} videos found")
+                print(has_more)
+                douyin_logger.info(f"{length} videos found")
                 for video in result["aweme_list"]:
                     aweme_id = video["aweme_id"]
                     title = video["desc"]
@@ -720,18 +771,18 @@ def get_first_post_by_sec_uid(sec_uid):
                 kwargs = get_douyin_headers()
                 headers = kwargs["headers"]
                 url = "https://www.douyin.com/aweme/v1/web/aweme/post"
-                params = DEFAULT_PARAMS
+                params = DEFAULT_PARAMS.copy()
                 params["sec_user_id"] = sec_uid
                 params["max_cursor"] = max_cursor
-                params["count"] = 20
-                # params["msToken"] = '_Pi5TfZSDCvnFo-buA34qoP5JqaR6zAm-K9HRh52GmTASgLMegWAFzOFQy9hg5bldgdfelxcyE0uH1MbjQ-_RzCUKLU6JGtmGkirGy2T1Z73pFlaEKKrqIc6KpD99WZzR0k_B0Q-QwcX-8O-8FHR1pNumB-7razfU59FqeLwJJXWi4_k0rUkn_g='
-                a_bogus = BogusManager.ab_model_2_endpoint(params, kwargs["headers"]["User-Agent"])
-                params["a_bogus"] = a_bogus
-                # url = "https://www.douyin.com/aweme/v1/web/aweme/post/?device_platform=webapp&aid=6383&channel=channel_pc_web&sec_user_id=MS4wLjABAAAAFtX8dU3X3geAXNu-soxYq-2x8SWyfQMjsh7g7QmXBLofW51RBygWTsCcWUJZG8ki&max_cursor=0&locate_query=false&show_live_replay_strategy=1&need_time_list=1&time_list_query=0&whale_cut_token=&cut_version=1&count=18&publish_video_strategy_type=2&from_user_page=1&update_version_code=170400&pc_client_type=1&pc_libra_divert=Mac&support_h265=1&support_dash=1&cpu_core_num=8&version_code=290100&version_name=29.1.0&cookie_enabled=true&screen_width=1024&screen_height=1366&browser_language=zh-CN&browser_platform=MacIntel&browser_name=Edge&browser_version=136.0.0.0&browser_online=true&engine_name=WebKit&engine_version=605.1.15&os_name=Mac+OS&os_version=10.15.7&device_memory=8&platform=PC&downlink=10&effective_type=4g&round_trip_time=50&webid=7490895624801863220&uifid=1092a36a2acc3ae8398deab3fd09104051338a3ad6cb249c7479b2d1664bb2d4631aba278b1aaac3eba7d154f7db37febbd800a49273577b17063855bba3750b564b0b819ea112ecf6028e3484811ab33984626fec9977801e70864b41455ae3353f450a5f9729325f210ebaec6c0713dfe8ff7d2dd4b3d5151c444e04b8e5d6e1722e5b84e7c7da57df080d91ef189350cc0e2ea5620259b279d9eddfa058cf&verifyFp=verify_mbopilj3_ljS9tOsm_k54h_49cL_9HWf_ujM3Uomfpxz4&fp=verify_mbopilj3_ljS9tOsm_k54h_49cL_9HWf_ujM3Uomfpxz4&msToken=cF_Cv5xEng2EeeS4JO8cQg1C37YHILkrfu1eBnHHRB2TwcD0wFc_GFg5Zp8nGwjvXl1zyRyvutfsblUsr4om_TDkn1-OX1MXe72d294Lpo_C6ZTv9B8t5avElLYnEu8FOdmyaTfuAnU2ZD1NjY7MucBk1WBi8xqfJD7zU4sn5iW59L7rSXpHZTY%3D&a_bogus=Q6-VkHyidp8RFV%2Fb8ccPtJll1eyANBuygPixRtBTtPT-T10cYSNI2PtkbxKBsgSU%2FRpkiK17eVUAbDVcKTX0ZF9kwmkkS0hSmsAAVysL2qqfGMJMErfxCwfwCJJaU5XNmKKtr1Uf2UJoIEVALrQu%2FQIJyKnF5bYpMpn6kZzaEIJdZKuIx3Z0iMmg7fnoQs2DFWUieE%3D%3D"
+                params["count"] = 18
+                params["msToken"] = ''
+                a_bogus = gen_a_bogus(params, kwargs["headers"]["User-Agent"])
                 headers["Cookie"] = COOKIES
-                response = requests.get(url, headers=headers, params=params, proxies=proxies,timeout=4)
-                douyin_logger.info(f"Response status code: {response.status_code}")
-
+                # headers["Cookie"] = "ttwid=1%7ClPeq6t5UxjR4_B9czB03RHtqO9UUqaJ0SjP9ThIWJdw%7C1749522040%7C4f1846f9e29d04249c312cda047d31eace74c7c53055d52e789ba2d1024e9d49; volume_info=%7B%22volume%22%3A0.6%2C%22isMute%22%3Afalse%7D; is_dash_user=1; FORCE_LOGIN=%7B%22videoConsumedRemainSeconds%22%3A180%2C%22isForcePopClose%22%3A1%7D; IsDouyinActive=true; hevc_supported=true; home_can_add_dy_2_desktop=%220%22; stream_recommend_feed_params=%22%7B%5C%22cookie_enabled%5C%22%3Atrue%2C%5C%22screen_width%5C%22%3A1470%2C%5C%22screen_height%5C%22%3A956%2C%5C%22browser_online%5C%22%3Atrue%2C%5C%22cpu_core_num%5C%22%3A8%2C%5C%22device_memory%5C%22%3A0%2C%5C%22downlink%5C%22%3A%5C%22%5C%22%2C%5C%22effective_type%5C%22%3A%5C%22%5C%22%2C%5C%22round_trip_time%5C%22%3A0%7D%22; dy_sheight=956; dy_swidth=1470; enter_pc_once=1; biz_trace_id=2868104a; bd_ticket_guard_client_data=eyJiZC10aWNrZXQtZ3VhcmQtdmVyc2lvbiI6MiwiYmQtdGlja2V0LWd1YXJkLWl0ZXJhdGlvbi12ZXJzaW9uIjoxLCJiZC10aWNrZXQtZ3VhcmQtcmVlLXB1YmxpYy1rZXkiOiJCR1RGb1lLT0s4bnMwL0JLNUo1NEc0Z0EwMzRJRVk3UHNpMG03ZnJMZENhSUh0V1loMW9EdHdGQ1orK01Fak84MFhEMG1hRE9kcVpmL1hFRTFmMHZCMFU9IiwiYmQtdGlja2V0LWd1YXJkLXdlYi12ZXJzaW9uIjoyfQ%3D%3D; bd_ticket_guard_client_web_domain=2; stream_player_status_params=%22%7B%5C%22is_auto_play%5C%22%3A0%2C%5C%22is_full_screen%5C%22%3A0%2C%5C%22is_full_webscreen%5C%22%3A1%2C%5C%22is_mute%5C%22%3A0%2C%5C%22is_speed%5C%22%3A1%2C%5C%22is_visible%5C%22%3A0%7D%22; device_web_memory_size=-1; douyin.com=; __security_mc_1_s_sdk_cert_key=280a9261-4247-865b; __security_mc_1_s_sdk_crypt_sdk=205b109a-4955-8e8a; __security_mc_1_s_sdk_sign_data_key_web_protect=a4eab462-4967-928f; __ac_nonce=06847e688007a2a151d22; __ac_signature=_02B4Z6wo00f01p1k68wAAIDB-375pR0EqIqdVO9AAM8r09; xg_device_score=7.6; download_guide=%223%2F20250610%2F1%22; passport_csrf_token=9510b73fcaff44954d3b91d5f32983bf; passport_csrf_token_default=9510b73fcaff44954d3b91d5f32983bf; strategyABtestKey=%221749523184.362%22; s_v_web_id=verify_mbpwa1ky_x83p7Yx5_gFRR_4n9v_Awly_KIjhRqbOQaE0; WallpaperGuide=%7B%22showTime%22%3A1749095892392%2C%22closeTime%22%3A0%2C%22showCount%22%3A1%2C%22cursor1%22%3A10%2C%22cursor2%22%3A2%7D; device_web_cpu_core=8; odin_tt=178567d8cf94f4de7bbb23f198f7d7eae8c40bb110445fc0e17391ded5711217adf6c89711a0ddba097b32fe48da2e1060d635b8d7761b0de2bb203d4ce9cfce8f6d81544adfa0db3488c0bc24f5597b; __security_mc_1_s_sdk_sign_data_key_sso=797dcba1-49d1-930a; SEARCH_RESULT_LIST_TYPE=%22multi%22; SearchMultiColumnLandingAbVer=2; xgplayer_user_id=364958318589; UIFID=0dc278b5ee1a9490bcb11e245f69d82a6711f73c24592a7abb7a84f4dbcd6cc1c159d92a5ccb0d43900cb2e72ff070be3df056d46481946ba59ae894b3b760b89d348bb70d28c5e6cbf9b15408057ba76495102bb02976a6a45c1ec25de95672888f7bff061514015417864c4f9eb4b9b71a56c4e781f66c14c4f186b1846fd577d3bd23e7c64a1c2b2b471341ef0e2e003b1b5ac3dad0566b837286e98debd1; fpk1=U2FsdGVkX1/MGDZkkbI9zhoo5P2I0uhRISMuJ4h6dCTfAbvR6hE2vSZURJF28vdKVHd/BZgQekGUbCExd1BxEA==; fpk2=43544f0c81a090558dc27390694769b1; UIFID_TEMP=0dc278b5ee1a9490bcb11e245f69d82a6711f73c24592a7abb7a84f4dbcd6cc1791064fa0e0219e30c84395f6ce851f02ae9c31abccb39dbfaca38e8e22c712338bc7f515ed23fec69db9887e217b0f1"
+                # headers["Cookie"] = "__ac_nonce=06847e30600356cdb7e9b; __ac_signature=_02B4Z6wo00f010zfgzQAAIDCZdsdSi2lr4NM74eAALt799; ttwid=1%7ClPeq6t5UxjR4_B9czB03RHtqO9UUqaJ0SjP9ThIWJdw%7C1744110068%7C02496a68f91a95c90bb593c5c0b001ad2909f99ca1affe31196f1e0153da6ec5; enter_pc_once=1; UIFID_TEMP=750f6e51337de6ac00110e67d7b208d4484528b0becad6c584ba6ece6ce7703a5752f8e39b0ba6e1079462b867f4c7dd9bc6b37d972a6f1f3f63a9467bfcf4556d05dba7cee91f7935dd15886ae1787c; hevc_supported=true; dy_swidth=1024; dy_sheight=1366; stream_recommend_feed_params=%22%7B%5C%22cookie_enabled%5C%22%3Atrue%2C%5C%22screen_width%5C%22%3A1024%2C%5C%22screen_height%5C%22%3A1366%2C%5C%22browser_online%5C%22%3Atrue%2C%5C%22cpu_core_num%5C%22%3A8%2C%5C%22device_memory%5C%22%3A8%2C%5C%22downlink%5C%22%3A10%2C%5C%22effective_type%5C%22%3A%5C%224g%5C%22%2C%5C%22round_trip_time%5C%22%3A250%7D%22; fpk1=U2FsdGVkX1+Pv/C3urO1y9PoRX0vRNpkNjcT0kI49PbJDj7Z2xuJIDDY0afLeIBxdRPrS58ZzJajCiR7omkznQ==; fpk2=94176c67796dfc38822d13202360e8de; strategyABtestKey=%221749541639.56%22; passport_csrf_token=eca164d20bdf6f2ddb0eb44f5c8a7a68; passport_csrf_token_default=eca164d20bdf6f2ddb0eb44f5c8a7a68; s_v_web_id=verify_mbq7x54o_HvVrjUr2_5eO0_49mk_9Njd_t5p2Yagr1j2s; biz_trace_id=bb515346; __security_mc_1_s_sdk_crypt_sdk=7e195e7f-471b-9727; __security_mc_1_s_sdk_cert_key=1f4837df-462d-a090; __security_mc_1_s_sdk_sign_data_key_web_protect=0a92736e-4f77-a745; bd_ticket_guard_client_data=eyJiZC10aWNrZXQtZ3VhcmQtdmVyc2lvbiI6MiwiYmQtdGlja2V0LWd1YXJkLWl0ZXJhdGlvbi12ZXJzaW9uIjoxLCJiZC10aWNrZXQtZ3VhcmQtcmVlLXB1YmxpYy1rZXkiOiJCTW5CMUV1Z05EMEticm1UaUNBdWczOW9FU3dPQ3RIU2pCRzJuWnlDTVlJNGpESS9tQnFMcGRCa0JKMVFjeXpTdldHTTdGVDlUUVlhRTNVQUJEWEJqZ1E9IiwiYmQtdGlja2V0LWd1YXJkLXdlYi12ZXJzaW9uIjoyfQ%3D%3D; bd_ticket_guard_client_web_domain=2; sdk_source_info=7e276470716a68645a606960273f276364697660272927676c715a6d6069756077273f276364697660272927666d776a68605a607d71606b766c6a6b5a7666776c7571273f275e58272927666a6b766a69605a696c6061273f27636469766027292762696a6764695a7364776c6467696076273f275e582729277672715a646971273f2763646976602729277f6b5a666475273f2763646976602729276d6a6e5a6b6a716c273f2763646976602729276c6b6f5a7f6367273f27636469766027292771273f273637363531333431303c313234272927676c715a75776a716a666a69273f2763646976602778; bit_env=SQb0gWaXudo0ciR25ZWebrVXrx5PSy0WhKWLr-YXEU6bfVJWmcgvVmApKgMjHrxhSaMGHvPujIvZoZEsj9uQ7B3NmGCVBWj1u8nWtmwCgP1-dFznQ7Nd4OTGvTu8vfqNuMXrTBqBA7T9VmzyJxVT0YtPb_mMS6U_d8b3OKexKmBoXwcDIzS2frla-t4yxs8yOfvYP9ILHhJq-3Aerl40GPeDPYg1DKv64cMuxvjRh2aukhi0_S6w7fGboZhQ2tvbvYSb9U0y2d0R4t-KR98FA2VTVg_8qj4LiQdz8AmCjSq2-dof-q08DnYD_f6-ftH-QYtsWfTHfAn76tcsPlRs_73onYuLLLXiYJujF8uagIWfkLbvie-cy8Y9UAX7mp65bZWZJo5J1zaKNRJgxOfK1HRa7Gk1NDIqNeC3HABUzFE71FhRmM4r0mO5dIYESswBf1HIOILDgdNEI3jpeqMXivMlo-FMHDLmDM1UnNnzpE0NasBBD5VP3mnboMgUoR9teYABeEsXir81ppTBcCOy4NaFMMYIV5CXI3ow9mCRD2EpNMC717QB17BckSKAxLKN; gulu_source_res=eyJwX2luIjoiMGZmZDg4YzU0Y2ZiMmU4OWQxY2Y3M2VhMTFlMDUwNGM1NDFmYmNhNjVjOTdlM2Q5OGNjZGEwMzA0YmZkMDg4ZSJ9; passport_auth_mix_state=wnf73ej6zcmum8ispgpa6d43m8jhgp6fuzb8srbn4972rz0k; odin_tt=eaceea35954871f2cb5fbdf7b1ef70ee23b8762e70c59acf7f2b76c5b5b85c224388cfe5d98b3f192baf87844d654442b1635ea0a5a3ecba10d57235dc05f73be691e6c47046b90b39e8dd78a7b28e86; FORCE_LOGIN=%7B%22videoConsumedRemainSeconds%22%3A180%7D; download_guide=%221%2F20250610%2F0%22; UIFID=750f6e51337de6ac00110e67d7b208d4484528b0becad6c584ba6ece6ce7703a87b8a934b4526bf0ca7281c6ab414d6db61d11927e4bb63738a78f6ee1f28384c92040918fafc79972a946e1f86c3f2ca29740b37d9e44e4bc3e2afabb896c3359af5284d148788744557d90e54653f7ebc0556b29beb00eb72b5bc8b01463b3c9bcf5efb87f1948850d4614c637e4fa48f0792d413096b7743297fd7af6fca4; IsDouyinActive=true; home_can_add_dy_2_desktop=%220%22"
+                # headers["Cookie"] = "ttwid=1%7ClPeq6t5UxjR4_B9czB03RHtqO9UUqaJ0SjP9ThIWJdw%7C1744110068%7C02496a68f91a95c90bb593c5c0b001ad2909f99ca1affe31196f1e0153da6ec5; UIFID_TEMP=1092a36a2acc3ae8398deab3fd09104051338a3ad6cb249c7479b2d1664bb2d4631aba278b1aaac3eba7d154f7db37fe7418e5330cfbf1d293037167188872bd4494ac506718ff7797a6a8f8fabf2538; hevc_supported=true; fpk1=U2FsdGVkX19QjAPhV6WrFFIILgDtego2icH0tORN+owM9xhJKviNbkHr/KJqPITQ3JJB56r1fiNYQg5YTKuR2w==; fpk2=4ad072dfe5c14cff71c013c0dea8a6a3; odin_tt=801a1377d9f20465f88c2d74854fe15e24682e61cbbb2260bf922a2f5e8ef4e1d8e8c1d1612414a11117124847212921e0a002c5547bfc511358133522dee7c91d49933ef13c2a79c4839ebe60dcb35c; bd_ticket_guard_client_web_domain=2; UIFID=1092a36a2acc3ae8398deab3fd09104051338a3ad6cb249c7479b2d1664bb2d4631aba278b1aaac3eba7d154f7db37febbd800a49273577b17063855bba3750b564b0b819ea112ecf6028e3484811ab33984626fec9977801e70864b41455ae3353f450a5f9729325f210ebaec6c0713dfe8ff7d2dd4b3d5151c444e04b8e5d6e1722e5b84e7c7da57df080d91ef189350cc0e2ea5620259b279d9eddfa058cf; SearchMultiColumnLandingAbVer=2; SEARCH_RESULT_LIST_TYPE=%22multi%22; volume_info=%7B%22isUserMute%22%3Atrue%2C%22isMute%22%3Atrue%2C%22volume%22%3A1%7D; xgplayer_device_id=82563201101; xgplayer_user_id=315237500452; FORCE_LOGIN=%7B%22videoConsumedRemainSeconds%22%3A180%7D; is_dash_user=1; douyin.com; xg_device_score=7.568284552297575; device_web_cpu_core=8; device_web_memory_size=8; download_guide=%223%2F20250605%2F0%22; enter_pc_once=1; s_v_web_id=verify_mbopilj3_ljS9tOsm_k54h_49cL_9HWf_ujM3Uomfpxz4; passport_csrf_token=ba467cac9841be86eea9536be14303ba; passport_csrf_token_default=ba467cac9841be86eea9536be14303ba; __security_mc_1_s_sdk_crypt_sdk=557be796-4f3b-b35f; __security_mc_1_s_sdk_cert_key=b29a8ec1-4f1f-9993; __security_mc_1_s_sdk_sign_data_key_web_protect=ce255e5e-49f4-b003; __ac_nonce=068479669006f161898d0; __ac_signature=_02B4Z6wo00f01fFxEJAAAIDA2HWO7KmYorXxURQAABQdd4; strategyABtestKey=%221749522026.426%22; biz_trace_id=384e9cf1; bd_ticket_guard_client_data=eyJiZC10aWNrZXQtZ3VhcmQtdmVyc2lvbiI6MiwiYmQtdGlja2V0LWd1YXJkLWl0ZXJhdGlvbi12ZXJzaW9uIjoxLCJiZC10aWNrZXQtZ3VhcmQtcmVlLXB1YmxpYy1rZXkiOiJCTW5CMUV1Z05EMEticm1UaUNBdWczOW9FU3dPQ3RIU2pCRzJuWnlDTVlJNGpESS9tQnFMcGRCa0JKMVFjeXpTdldHTTdGVDlUUVlhRTNVQUJEWEJqZ1E9IiwiYmQtdGlja2V0LWd1YXJkLXdlYi12ZXJzaW9uIjoyfQ%3D%3D; sdk_source_info=7e276470716a68645a606960273f276364697660272927676c715a6d6069756077273f276364697660272927666d776a68605a607d71606b766c6a6b5a7666776c7571273f275e58272927666a6b766a69605a696c6061273f27636469766027292762696a6764695a7364776c6467696076273f275e582729277672715a646971273f2763646976602729277f6b5a666475273f2763646976602729276d6a6e5a6b6a716c273f2763646976602729276c6b6f5a7f6367273f27636469766027292771273f27373d343237353737303c313234272927676c715a75776a716a666a69273f2763646976602778; bit_env=ly2047OqqdUeIZSwjV_rqcuhDVyoQE-rRLVlfHYikjBLi0wXGlt43J8z_rabENiOX9M78zaX8aL6KRLUIJXnpFf8HCBwKBpHmZ9vECNjtDmA9rbU8kPanDEFzdCXnt4TI2NCmI5wKXMqZLNXaQfM14L07nEqQf5WA4xDkh4hfSOs5atRvZkuLXUdCLTBwkXERc0dep7_IxIm4wA8-wPm7KFxkmIkRJJYo73fhopDXLQ0nA2FPCCXxge7HFq3xgU95S_Tr7LqPpCSLgeqCU44yGWBmawJEwGonEqsNMB2pHsfpKeda9DS6zCqcM4PRtilJJyWuyfDMCnhTXBYY2VhgmyzuzOYlcflr9z9goW2Y_d1ughCyItyE0YsN0BQWv_s8RM987N9Ahfsld0yrwoMDyKBlqYjUBErdI-NCfhMcIi-jmll1eTDvnYW8NIOXB0beBPHYxtvVDVSGaWb8rS7ZX3ZF3ynwExWQ4TntfWVAaZg2tt1uKPuEX1JgRho9w9jekeLR0VYLwt3p9wsmbC5J6rpWCTpkJtuin-lOHBh-X3hjT-huIjdgPKjDmq0QP4q; gulu_source_res=eyJwX2luIjoiMWNkZWMwMzk4N2I2YTY3MTBmNjVkZjViMzdhYzFkZWRkZmIzZmE2ZDBjM2ZkZjlhM2UzMjVlYWZmZDQwYTIxOSJ9; passport_auth_mix_state=8akqj6pyfsmltqw0oks09fbb9ltrn0sg; IsDouyinActive=true; home_can_add_dy_2_desktop=%220%22; dy_swidth=1024; dy_sheight=1366; stream_recommend_feed_params=%22%7B%5C%22cookie_enabled%5C%22%3Atrue%2C%5C%22screen_width%5C%22%3A1024%2C%5C%22screen_height%5C%22%3A1366%2C%5C%22browser_online%5C%22%3Atrue%2C%5C%22cpu_core_num%5C%22%3A8%2C%5C%22device_memory%5C%22%3A8%2C%5C%22downlink%5C%22%3A10%2C%5C%22effective_type%5C%22%3A%5C%224g%5C%22%2C%5C%22round_trip_time%5C%22%3A50%7D%22"
+                endpoint = f"https://www.douyin.com/aweme/v1/web/aweme/post/?{urlencode(params)}&a_bogus={a_bogus}"
+                response = requests.get(endpoint, headers = headers, proxies=proxies,timeout=4)
                 result = response.json()
                 max_cursor = result["max_cursor"]
                 has_more = result["has_more"]
@@ -858,7 +909,7 @@ def task_keyword_list_douyin_full_update():
                 author['index'] = index
                 index = index + 1
 
-            with ThreadPoolExecutor(max_workers=8) as executor:
+            with ThreadPoolExecutor(max_workers=2) as executor:
                 futures = [executor.submit(task_author, author,len(need_author_list),keyword) for author in need_author_list]
 
             start_time = time.time()
@@ -940,14 +991,11 @@ def get_series_by_sec_uid(sec_uid):
                 kwargs = get_douyin_headers()
                 headers = kwargs["headers"]
                 url = "https://www.douyin.com/aweme/v1/web/mix/list"
-                params = DEFAULT_PARAMS
+                params = DEFAULT_PARAMS.copy()
                 params["sec_user_id"] = sec_uid
                 params["cursor"] = cursor
                 params["count"] = 6
-                a_bogus = BogusManager.ab_model_2_endpoint(params, kwargs["headers"]["User-Agent"])
-                params["a_bogus"] = a_bogus
                 headers["Cookie"] = COOKIES
-
                 response = requests.get(url, headers=headers, params=params, timeout=4)
                 douyin_logger.info(f"Response status code: {response.status_code}")
                 result = response.json()
@@ -1066,7 +1114,8 @@ def update_cookies_v2():
         global COOKIES
         runCookies = config_douyin["TokenManager"]["douyin"]["headers"]["Cookie"]
         ttwid = gen_ttwid()
-        runCookies += " ttwid=" + ttwid + "; "
+        gen_ttwid_login()
+        runCookies += "; ttwid=" + ttwid
         with COOKIES_LOCK:
             COOKIES = runCookies
         print(f"Update Cookies Success:{runCookies}")
@@ -1093,8 +1142,61 @@ def thread_update():
     thread_insert_to_trino_thread.start()
 
 
+def get_real_msToken(): 
+    """
+        生成真实的msToken,当出现错误时返回虚假的值
+        (Generate a real msToken and return a false value when an error occurs)
+    """
+    retries = 0
+    while retries < 3:
+        proxy = get_random_proxy()
+        douyin_logger.info(f"Using proxy: {proxy}")
+        try:
+            proxy_url = f"http://{proxy['ip']}:{proxy['port']}"
+            proxies = {'http': proxy_url, 'https': proxy_url}
+            msToken_config = config_douyin["TokenManager"]["douyin"]["msToken"]
+            payload = json.dumps(
+                {
+                    "magic": msToken_config["magic"],
+                    "version": msToken_config["version"],
+                    "dataType": msToken_config["dataType"],
+                    "strData": msToken_config["strData"],
+                    "tspFromClient": get_timestamp(),
+                }
+            )
+            headers = {
+                "User-Agent": msToken_config["User-Agent"],
+                "Content-Type": "application/json",
+            }
+            url = msToken_config["url"]
+            response = requests.post(url, data=payload, headers=headers,proxies=proxies)
 
+            msToken = str(httpx.Cookies(response.cookies).get("msToken"))
+            douyin_logger.info("获取msToken......")
+            print(response.json())
+            print(msToken)
+            douyin_logger.info(f"msToken长度:{len(msToken)}")
+            if len(msToken) not in [120,128]:
+                retries += 1
+                print("msToken长度错误")
+                continue
+            douyin_logger.info("msToken获取成功......")
+            return msToken
+        except (ProxyError, ConnectionError, Timeout, SSLError) as e:
+            douyin_logger.warning(f"Proxy connection failed ({type(e).__name__}): {str(e)}")
+            retries += 1
+            continue
+        except Exception as e:
+            douyin_logger.error(f"Unexpected error: {str(e)}", exc_info=True)
+            retries  += 1
+            continue
+    return get_false_msToken()
 
+def get_false_msToken():
+    return gen_random_str(126) + "=="
+def gen_random_str(randomlength: int) -> str:
+    base_str = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+-"
+    return "".join(random.choice(base_str) for _ in range(randomlength))
 
 
 def is_more_than_180_days(time_str, time_format="%Y-%m-%d %H:%M:%S"):
@@ -1132,7 +1234,9 @@ def is_valid_user(sec_uid):
 
 def task_douyin(now):
     global STOP_THREAD
+    global TTWID
     try:
+        TTWID = "1%7CGeyiqrMZSUDpy5c1xp0zWF9rwg3Y6YF-Ef8tJUD-mPw%7C1749639142%7C29e5fabbfee67d2a9e7143ab0a68a95d5fcb17b146882d738c8c36a86a134982"
         STOP_THREAD = False
         thread_update()
         task_keyword_list_douyin_full_update()
@@ -1172,11 +1276,31 @@ def get_video_detail():
             retries += 1
             
 if __name__ == "__main__":
+    # get_real_msToken()
     # get_video_detail()
     # thread_update()
-    # time.sleep(2)
-    # get_first_post_by_sec_uid("MS4wLjABAAAAtWWWQaTVVEs7pqf-CRozCwm0nzUDeGnMsn6y17M2mBs1ZrMc5IH3AU7nEaURIJtm")
+    # time.sleep(4)
+    # get_top100_posts_by_keyword("街舞")
+    # gen_ttwid()
+    # get_first_post_by_sec_uid("MS4wLjABAAAANXSltcLCzDGmdNFI2Q_QixVTr67NiYzjKOIP5s03CAE")
+    # get_douyin_user_info_v2("MS4wLjABAAAAnQa4b4ej8prkgqVP-J_EQQC-T7QyZEsek666KR7abi_hLBRygAl-AD7DnmZNVdGt")
+
     # get_first_post_by_sec_uid("MS4wLjABAAAAFtX8dU3X3geAXNu-soxYq-2x8SWyfQMjsh7g7QmXBLofW51RBygWTsCcWUJZG8ki")
+
+    # get_register_time_by_sec_uid("MS4wLjABAAAAFtX8dU3X3geAXNu-soxYq-2x8SWyfQMjsh7g7QmXBLofW51RBygWTsCcWUJZG8ki")
+    # get_register_time_by_sec_uid("MS4wLjABAAAAFtX8dU3X3geAXNu-soxYq-2x8SWyfQMjsh7g7QmXBLofW51RBygWTsCcWUJZG8ki")
+    # time.sleep(4)
+
+    # get_first_post_by_sec_uid("MS4wLjABAAAAnQa4b4ej8prkgqVP-J_EQQC-T7QyZEsek666KR7abi_hLBRygAl-AD7DnmZNVdGt")
+    # get_posts_by_sec_uid("MS4wLjABAAAAnQa4b4ej8prkgqVP-J_EQQC-T7QyZEsek666KR7abi_hLBRygAl-AD7DnmZNVdGt")
+
+
+ 
+
+
+
+    # time.sleep(5)
+
     task_douyin(time.perf_counter())
 
 
