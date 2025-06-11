@@ -480,19 +480,18 @@ def load_config():
 config = load_config()
 
 def sendToFeishu(message):
-    pass
-    # url = "https://open.feishu.cn/open-apis/bot/v2/hook/d9e6c29b-9a0b-4376-95d3-4abac30f2e83"
-    # headers = {
-    #     "Content-Type": "application/json"
-    # }
-    # data = {
-    #     "msg_type": "text",
-    #     "content": {
-    #         "text": message
-    #     }
-    # }
-    # response = requests.post(url, headers=headers, data=json.dumps(data))
-    # return response.json()
+    url = "https://open.feishu.cn/open-apis/bot/v2/hook/d9e6c29b-9a0b-4376-95d3-4abac30f2e83"
+    headers = {
+        "Content-Type": "application/json"
+    }
+    data = {
+        "msg_type": "text",
+        "content": {
+            "text": message
+        }
+    }
+    response = requests.post(url, headers=headers, data=json.dumps(data))
+    return response.json()
 
 
 def main():
