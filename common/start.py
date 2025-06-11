@@ -1,3 +1,9 @@
+import sys
+import os
+# 获取当前文件所在目录的父目录（即项目根目录）
+project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
+if project_root not in sys.path:
+    sys.path.append(project_root)
 import asyncio
 import logging
 from contextlib import asynccontextmanager
@@ -155,7 +161,6 @@ def load_config():
         sys.exit(1)
 
 config = load_config()
-print(config)
 
 def get_videos_filename(mid):
     """

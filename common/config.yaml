@@ -11,12 +11,20 @@ douyin_sheet_keyword_list: 'XDIbV1'
 kuaishou_sheet_keyword_list: '3c5lV4'
 xiaohongshu_sheet_keyword_list: 'guFOWm'
 
-
 redis:
   host: 'r-uf6enx961qi77htlrc.redis.rds.aliyuncs.com'
   port: 6379
   password: 'gGKR5XMPs'
   db: 0
+
+
+kafka:
+  broker_urls: 
+    - 'alikafka-serverless-cn-gh63rbsje04-1000-vpc.alikafka.aliyuncs.com:9092'
+    - 'alikafka-serverless-cn-gh63rbsje04-2000-vpc.alikafka.aliyuncs.com:9092'
+    - 'alikafka-serverless-cn-gh63rbsje04-3000-vpc.alikafka.aliyuncs.com:9092'
+    # - '10.4.27.36:9091'
+    # - '10.4.27.36:9092'
 
 
 oss:

@@ -1,6 +1,5 @@
 import sys
 import os
-
 # 获取当前文件所在目录的父目录（即项目根目录）
 project_root = os.path.abspath(os.path.join(os.path.dirname(__file__), ".."))
 if project_root not in sys.path:
@@ -21,6 +20,7 @@ import common.feishu_api as feishu_api
 from common.oss import OSSManager, get_token
 from common.start import STOP_EVENT, bilibili_logger, config, add_proxy_to_blacklist, get_random_proxy, THIS_UPDATE_TIME, \
     THIS_REQUEST_TIME
+from common.kafka_client import send_bilibili_user_detail_message_to_kafka, send_bilibili_video_details_message_to_kafka
 from common.trino_client import get_creators_by_dt_bilibili, get_previous_day_update_creators_by_media, get_tags_by_id_and_media, get_this_day_update_creators_by_media, insert_bilibili_user_detail,  \
     insert_bilibili_video_details, insert_success_log_by_media, update_tags_by_id_and_media
 import urllib
@@ -957,13 +957,13 @@ def task_keyword_list_bilibili_incremental_update():
         up_detail["tags"] = str(get_tags_by_id_and_media(mid,"bilibili"))
         bilibili_logger.info("用户信息查询完毕，上传数据库......")
         start = time.time()
-        insert_bilibili_user_detail(up_detail)
+        send_bilibili_user_detail_message_to_kafka(up_detail)
         ALL_TRINO_TIME_BILIBILI += time.time() - start
         bilibili_logger.info(f"Starting to get videos for up {mid}")
         video_details = get_500_videos_by_mid(mid)
         bilibili_logger.info("视频列表查询完毕，上传数据库......")
         start = time.time()
-        insert_bilibili_video_details(video_details, up_detail)
+        send_bilibili_video_details_message_to_kafka(video_details, up_detail)
         THIS_UPDATE_VIDEO_NUM  += len(video_details)
         ALL_TRINO_TIME_BILIBILI += time.time() - start
 
@@ -1023,13 +1023,13 @@ def task_keyword_list_bilibili_full_update():
                 bilibili_logger.info("用户信息查询完毕，上传数据库......")
                 up_detail["tags"] = str([keyword])
                 start = time.time()
-                insert_bilibili_user_detail(up_detail)
+                send_bilibili_user_detail_message_to_kafka(up_detail)
                 ALL_TRINO_TIME_BILIBILI += time.time() - start
                 bilibili_logger.info(f"Starting to get videos for up {mid}")
                 video_details = get_500_videos_by_mid(mid)
                 bilibili_logger.info("视频列表查询完毕，上传数据库......")
                 start = time.time()
-                insert_bilibili_video_details(video_details, up_detail)
+                send_bilibili_video_details_message_to_kafka(video_details, up_detail)
                 
                 THIS_UPDATE_CREATORS.append(mid)
                 THIS_UPDATE_CREATOR_NUM  += 1

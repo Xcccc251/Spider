@@ -200,6 +200,7 @@ def run_sql_sync(sql):
                 print(f"Error:{e}")
                 print("上传数据库出错 ......")
                 retries += 1
+
 def insert_bilibili_user_detail(up_detail):
     presto_t = Presto()
     gender = ""

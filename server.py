@@ -135,8 +135,8 @@ async def invoke_api(request: Request):
         kuaishou_script(now),
     )
 
-    now = time.perf_counter()
-    await xiaohongshu_script(now)
+    # now = time.perf_counter()
+    # await xiaohongshu_script(now)
     LOCK = False
 
 @router.get("/health")
