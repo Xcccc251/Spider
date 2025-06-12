@@ -1236,7 +1236,7 @@ def task_douyin(now):
     global STOP_THREAD
     global TTWID
     try:
-        TTWID = "1%7CGeyiqrMZSUDpy5c1xp0zWF9rwg3Y6YF-Ef8tJUD-mPw%7C1749639142%7C29e5fabbfee67d2a9e7143ab0a68a95d5fcb17b146882d738c8c36a86a134982"
+        TTWID = "1%7Cxh9Jkbv-i6JJh8E8wq8mtNEXFYoKqp5GR-CUNFoC1Gc%7C1749720855%7C408f70901e7ec4fc288c95f456f66903654fa0ea2728a1e1343d180ed53eb3b9"
         STOP_THREAD = False
         thread_update()
         task_keyword_list_douyin_full_update()
