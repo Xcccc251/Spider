@@ -975,9 +975,14 @@ def task_keyword_list_bilibili_full_update():
     global THIS_UPDATE_VIDEO_NUM
     global THIS_UPDATE_CREATORS
     global THIS_UPDATE_KEYWORDS
+    INSERT_TRINO = False
     start = 2
     end = 100
     keyword_list = feishu_api.get_keyword_list_by_range_bilibili(access_token, app_token, sheet_keyword_list_bilibili, start, end)
+    if keyword_list[-1]["keyword"] == "T":
+        keyword_list = keyword_list[:-1]
+        INSERT_TYPE = True
+
     if len(keyword_list) == 0:
         bilibili_logger.info("没有需要查询的关键词")
         return
@@ -1023,13 +1028,19 @@ def task_keyword_list_bilibili_full_update():
                 bilibili_logger.info("用户信息查询完毕，上传数据库......")
                 up_detail["tags"] = str([keyword])
                 start = time.time()
-                send_bilibili_user_detail_message_to_kafka(up_detail)
+                if INSERT_TRINO:
+                    insert_bilibili_user_detail(up_detail)
+                else:
+                    send_bilibili_user_detail_message_to_kafka(up_detail)
                 ALL_TRINO_TIME_BILIBILI += time.time() - start
                 bilibili_logger.info(f"Starting to get videos for up {mid}")
                 video_details = get_500_videos_by_mid(mid)
                 bilibili_logger.info("视频列表查询完毕，上传数据库......")
                 start = time.time()
-                send_bilibili_video_details_message_to_kafka(video_details, up_detail)
+                if INSERT_TRINO:
+                    insert_bilibili_video_details(video_details, up_detail)
+                else:
+                    send_bilibili_video_details_message_to_kafka(video_details, up_detail)
                 
                 THIS_UPDATE_CREATORS.append(mid)
                 THIS_UPDATE_CREATOR_NUM  += 1
