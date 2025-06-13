@@ -138,7 +138,7 @@ def send_bilibili_user_detail_message_to_kafka(up_detail):
         "tags": up_detail["tags"].replace("'", "''"),
         "seasons_series": up_detail["seasons_series"].replace("'","''"),
         "origin_id": "",
-        "create_time": f"{int(time.time())}",
+        "create_time": int(time.time()),
     }
     print(json.dumps(data))
     kafka_creators_client.send_message(json.dumps(data))
@@ -180,7 +180,7 @@ def send_bilibili_video_details_message_to_kafka(video_details, up_detail):
             "tags": video_detail["tags"].replace("'", "''"),
             "duration": video_detail["duration"],
             "origin_id": "",
-            "create_time": f"{int(time.time())}",
+            "create_time": int(time.time()),
         }
         kafka_posts_client.send_message(json.dumps(data))
     bilibili_logger.info(f"{len(video_details)} videos were sent to kafka")
@@ -211,7 +211,7 @@ def send_kuaishou_user_detail_message_to_kafka(user_detail):
         "tags": user_detail["tags"].replace("'", "''"),
         "seasons_series": "",
         "origin_id": "",
-        "create_time": f"{int(time.time())}",
+        "create_time": int(time.time()),
     }
     print(json.dumps(data))
     kafka_creators_client.send_message(json.dumps(data))
@@ -251,7 +251,7 @@ def send_kuaishou_video_details_message_to_kafka(video_details, user_detail):
             "tags": video_detail["tags"].replace("'", "''"),
             "duration": video_detail["duration"],
             "origin_id": "",
-            "create_time": f"{int(time.time())}",
+            "create_time": int(time.time()),
         }
         kafka_posts_client.send_message(json.dumps(data))
     kuaishou_logger.info(f"{len(video_details)} videos were sent to kafka")
@@ -259,14 +259,15 @@ def send_kuaishou_video_details_message_to_kafka(video_details, user_detail):
 
 
 if __name__ == "__main__":
-    servers = BROKER_URLS  # 替换为你的Kafka服务器地址
-    topic = "dap_koc_creators"          # 替换为你的topic名称
+    print(1)
+    # servers = BROKER_URLS  # 替换为你的Kafka服务器地址
+    # topic = "dap_koc_creators"          # 替换为你的topic名称
     
-    # 读取第一条消息
-    first_message = peek_first_kafka_message(servers, topic, auto_offset_reset='earliest')
+    # # 读取第一条消息
+    # first_message = peek_first_kafka_message(servers, topic, auto_offset_reset='earliest')
     
-    if first_message is not None:
-        print("成功读取到第一条消息:")
-        print(json.loads(first_message))
-    else:
-        print("未能读取到消息")
+    # if first_message is not None:
+    #     print("成功读取到第一条消息:")
+    #     print(json.loads(first_message))
+    # else:
+    #     print("未能读取到消息")
