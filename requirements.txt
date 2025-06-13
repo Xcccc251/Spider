@@ -32,7 +32,6 @@ httpcore==1.0.9
 httpx==0.27.0
 idna==3.10
 jmespath==0.10.0
-kafka==1.3.5
 kafka-python==2.2.11
 kiwisolver==1.4.8
 lilith-impyla@ git+https://oauth2:Ak8RKXUgy51Bxgb1jKid@gitlab.lilithgame.com/hdp-pub/bigdata/lilith-impyla@1295ba406bda472533209e477c02de7ed67efd16
