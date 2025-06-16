@@ -981,7 +981,7 @@ def task_keyword_list_bilibili_full_update():
     keyword_list = feishu_api.get_keyword_list_by_range_bilibili(access_token, app_token, sheet_keyword_list_bilibili, start, end)
     if keyword_list[-1]["keyword"] == "T":
         keyword_list = keyword_list[:-1]
-        INSERT_TYPE = True
+        INSERT_TRINO = True
 
     if len(keyword_list) == 0:
         bilibili_logger.info("没有需要查询的关键词")
@@ -1167,6 +1167,6 @@ def task_bilibili(now):
 
 
 if __name__ == "__main__":
+    # print(feishu_api.get_keyword_list_by_range_bilibili(access_token,app_token,sheet_keyword_list_bilibili,2,100))
     # get_seasons_series_by_mid("10330740")
     task_bilibili(time.perf_counter())
-    # get_up_detail_by_mid("477785337")
