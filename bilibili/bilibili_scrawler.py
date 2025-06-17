@@ -1174,5 +1174,7 @@ if __name__ == "__main__":
     up_detail["tags"] = "['Apex']"
     tags = "['Apex']"
     print(tags.replace("'", "'''"))
-    insert_bilibili_user_detail(up_detail)
+    send_bilibili_user_detail_message_to_kafka(up_detail)
+    video_details = get_500_videos_by_mid("258878535")
+    send_bilibili_video_details_message_to_kafka(video_details,up_detail)
 
