@@ -957,13 +957,13 @@ def task_keyword_list_bilibili_incremental_update():
         up_detail["tags"] = str(get_tags_by_id_and_media(mid,"bilibili"))
         bilibili_logger.info("用户信息查询完毕，上传数据库......")
         start = time.time()
-        send_bilibili_user_detail_message_to_kafka(up_detail)
+        insert_bilibili_user_detail(up_detail)
         ALL_TRINO_TIME_BILIBILI += time.time() - start
         bilibili_logger.info(f"Starting to get videos for up {mid}")
         video_details = get_500_videos_by_mid(mid)
         bilibili_logger.info("视频列表查询完毕，上传数据库......")
         start = time.time()
-        send_bilibili_video_details_message_to_kafka(video_details, up_detail)
+        insert_bilibili_video_details(video_details, up_detail)
         THIS_UPDATE_VIDEO_NUM  += len(video_details)
         ALL_TRINO_TIME_BILIBILI += time.time() - start
 
@@ -1169,4 +1169,10 @@ def task_bilibili(now):
 if __name__ == "__main__":
     # print(feishu_api.get_keyword_list_by_range_bilibili(access_token,app_token,sheet_keyword_list_bilibili,2,100))
     # get_seasons_series_by_mid("10330740")
-    task_bilibili(time.perf_counter())
+    # task_bilibili(time.perf_counter())
+    up_detail = get_up_detail_by_mid("258878535")
+    up_detail["tags"] = "['Apex']"
+    tags = "['Apex']"
+    print(tags.replace("'", "'''"))
+    insert_bilibili_user_detail(up_detail)
+
