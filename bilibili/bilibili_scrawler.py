@@ -1169,12 +1169,12 @@ def task_bilibili(now):
 if __name__ == "__main__":
     # print(feishu_api.get_keyword_list_by_range_bilibili(access_token,app_token,sheet_keyword_list_bilibili,2,100))
     # get_seasons_series_by_mid("10330740")
-    # task_bilibili(time.perf_counter())
-    up_detail = get_up_detail_by_mid("258878535")
-    up_detail["tags"] = "['Apex']"
-    tags = "['Apex']"
-    print(tags.replace("'", "'''"))
-    send_bilibili_user_detail_message_to_kafka(up_detail)
-    video_details = get_500_videos_by_mid("258878535")
-    send_bilibili_video_details_message_to_kafka(video_details,up_detail)
+    task_bilibili(time.perf_counter())
+    # up_detail = get_up_detail_by_mid("258878535")
+    # up_detail["tags"] = "['Apex']"
+    # tags = "['Apex']"
+    # print(tags.replace("'", "'''"))
+    # send_bilibili_user_detail_message_to_kafka(up_detail)
+    # video_details = get_500_videos_by_mid("258878535")
+    # send_bilibili_video_details_message_to_kafka(video_details,up_detail)
 
