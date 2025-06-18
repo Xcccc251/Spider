@@ -257,6 +257,67 @@ def send_kuaishou_video_details_message_to_kafka(video_details, user_detail):
     kuaishou_logger.info(f"{len(video_details)} videos were sent to kafka")
     kafka_posts_client.close()
 
+def send_douyin_user_detail_message_to_kafka(user_detail):
+    kafka_creators_client.connect()
+    gender = "unknown"
+
+    data = {
+        "media" : "douyin",
+        "creator_id" : user_detail["sec_uid"],
+        "creator_name": user_detail["nickname"],
+        "home_page_url":  user_detail["home_page_url"],
+        "avatar_url": user_detail["avatar_url"],
+        "ip": "",
+        "ip_geo": user_detail["ip_location"],
+        "follower_count": str(user_detail["follower_count"]),
+        "mcn": "",
+        "email":  "",
+        "gender": gender,
+        "register_time": user_detail["register_time"],
+        "tags": user_detail["tags"],
+        "seasons_series": "",
+        "origin_id": "",
+        "create_time": int(time.time()),
+    }
+    print(json.dumps(data))
+    kafka_creators_client.send_message(json.dumps(data))
+    kafka_creators_client.close()
+
+def send_kuaishou_video_details_message_to_kafka(video_details, user_detail):
+    kafka_posts_client.connect()
+    gender = "unknown"
+
+    for video_detail in video_details:
+        data = {
+            "media" : "douyin",
+            "creator_id": video_detail["sec_uid"],
+            "post_id": video_detail["aweme_id"],
+            "post_title": video_detail["title"],
+            "post_url": video_detail["video_link"],
+            "view_count": "0",
+            "like_count": str(video_detail["like"]),
+            "share_count": str(video_detail["share"]),
+            "comment_count": str(video_detail["comment"]),
+            "forward_count": "0",
+            "dislike_count": "0",
+            "collect_count": str(video_detail["collect"]),
+            "coin_count": "0",
+            "danmu_count": "0",
+            "ip": "",
+            "ip_geo": user_detail["ip_location"],
+            "followers": str(user_detail["follower_count"]),
+            "mcn": "",
+            "email": "",
+            "gender": gender,
+            "post_time":  str(video_detail["create_time"]),
+            "tags": str(video_detail["tags"]),
+            "duration": str(video_detail["duration"]),
+            "origin_id": str(user_detail["origin_id"]),
+            "create_time": int(time.time()),
+        }
+        kafka_posts_client.send_message(json.dumps(data))
+    douyin_logger.info(f"{len(video_details)} videos were sent to kafka")
+    kafka_posts_client.close()
 
 if __name__ == "__main__":
     # data = {

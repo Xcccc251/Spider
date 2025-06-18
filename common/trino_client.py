@@ -233,7 +233,7 @@ def insert_bilibili_user_detail(up_detail):
         '{up_detail["seasons_series"].replace("'","''")}',
         '')
     """
-    # presto_t.run_sync(sql, False, 'trino')
+
     run_sql_sync(sql)
 
 def insert_bilibili_video_details(video_details, up_detail):
@@ -290,7 +290,7 @@ def insert_bilibili_video_details(video_details, up_detail):
                     VALUES
                     {",".join(value_list)}
                 """
-                # presto_t.run_sync(sql, False, 'trino')
+  
                 run_sql_sync(sql)
                 value_list = []  # 清空当前批次
                 print(f"第{p}批已上传完成......")
@@ -673,7 +673,11 @@ def get_tags_by_id_and_media(id,media):
         return str_list_to_list(row[1])
 
 def str_list_to_list(str_list) -> list:
-    real_list = ast.literal_eval(str_list)
+    try:
+        real_list = ast.literal_eval(str_list)
+    except Exception as e:
+        print(e)
+        real_list = []
     return real_list
 
 
@@ -723,6 +727,7 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    list = str_list_to_list("[''英雄联盟'']")
+    print(list[0])
 
 

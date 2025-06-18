@@ -231,6 +231,60 @@ def get_keyword_list_by_range_douyin(access_token,spreadsheetToken,sheetId,start
             retries += 1
     return []
 
+def get_douyin_ttwid_from_feishu(access_token,spreadsheetToken,sheetId) -> str:
+    retries = 0
+    while retries < 3:
+        try:
+            headers = {
+                "Authorization": f"Bearer {access_token}",
+                "Content-Type": "application/json; charset=utf-8"
+            }
+            max_col_index = get_max_col_index(access_token, spreadsheetToken, sheetId)
+            range = f"{sheetId}!C{2}:C{2}"
+            response = requests.get(
+                f"https://open.feishu.cn/open-apis/sheets/v2/spreadsheets/{spreadsheetToken}/values/{range}",
+                headers=headers,
+                # params=params,
+                timeout=10
+            )
+            lists = response.json().get("data").get("valueRange").get("values")
+            return lists[0][0]
+        except Exception as e:
+            print(e)
+            retries += 1
+    return "1%7CGeyiqrMZSUDpy5c1xp0zWF9rwg3Y6YF-Ef8tJUD-mPw%7C1750227786%7C39cc6bef46f0496130ac889a9dd8d54b9125f9e9611c374b96fc548953d17951"
+
+def update_douyin_ttwid(access_token,spreadsheetToken,sheetId,ttwid):
+    retries = 0
+    while retries < 3:
+        try:
+            headers = {
+                "Authorization": f"Bearer {access_token}",
+                "Content-Type": "application/json; charset=utf-8"
+            }
+            ttwid_col_index = 'C'
+            range = f"{sheetId}!{ttwid_col_index}{2}:{ttwid_col_index}{2}"
+            json = {
+                "valueRange": {
+                    "range": range,
+                    "values": [
+                        [
+                           ttwid
+                        ],
+                    ]
+                }
+            }
+            requests.put(
+                f"https://open.feishu.cn/open-apis/sheets/v2/spreadsheets/{spreadsheetToken}/values",
+                headers=headers,
+                json=json,
+                timeout=10
+            )
+            return
+        except Exception as e:
+            print(e)
+            retries += 1
+
 
 def get_keyword_list_by_range_kuaishou(access_token,spreadsheetToken,sheetId,start,end):
     retries = 0
@@ -480,18 +534,19 @@ def load_config():
 config = load_config()
 
 def sendToFeishu(message):
-    url = "https://open.feishu.cn/open-apis/bot/v2/hook/d9e6c29b-9a0b-4376-95d3-4abac30f2e83"
-    headers = {
-        "Content-Type": "application/json"
-    }
-    data = {
-        "msg_type": "text",
-        "content": {
-            "text": message
-        }
-    }
-    response = requests.post(url, headers=headers, data=json.dumps(data))
-    return response.json()
+    pass
+    # url = "https://open.feishu.cn/open-apis/bot/v2/hook/d9e6c29b-9a0b-4376-95d3-4abac30f2e83"
+    # headers = {
+    #     "Content-Type": "application/json"
+    # }
+    # data = {
+    #     "msg_type": "text",
+    #     "content": {
+    #         "text": message
+    #     }
+    # }
+    # response = requests.post(url, headers=headers, data=json.dumps(data))
+    # return response.json()
 
 
 def main():
@@ -511,4 +566,4 @@ def main():
 
     update_time_by_rowId(access_token,app_token,sheet_keyword_list,"2","2025-04-24 10:23:29")
 if __name__ == "__main__":
-    print(1)
+    print(get_keyword_list_by_range_bilibili(2,100))
