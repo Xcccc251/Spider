@@ -41,7 +41,7 @@ def get_top100_posts_by_keyword(keyword):
     did = DID_QUEUE.pop_did()
     post_list = []
     pcursor = 0
-    while len(post_list) < 19:
+    while len(post_list) < 50:
         retries = 0
         while retries < 6:
             proxy = get_random_proxy_ks()
