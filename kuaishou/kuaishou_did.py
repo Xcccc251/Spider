@@ -139,9 +139,11 @@ co.set_user_agent(
         'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/127.0.0.0 Safari/537.36')
 co.set_argument('--charset=UTF-8')  # 设置编码为 UTF-8
 co.incognito(True)
-page = ChromiumPage(addr_or_opts=co)
-def get_new_did():
-    global page
+page1 = None 
+page2 = None
+page3 = None
+
+def get_new_did(page : ChromiumPage):
     retries = 0
     while retries < 3:
         try:              
@@ -172,7 +174,35 @@ def get_new_did():
             time.sleep(1)
     
 
+def get_new_did_by_page(page : ChromiumPage):
+    retries = 0
+    while retries < 3:
+        try:              
+            page.clear_cache()
+            page.get("https://m.kuaishou.com/")
+            time.sleep(5)
+            page.get("https://m.kuaishou.com/")
+            cookies = page.cookies()
 
+            for data in cookies:
+                if data['name'] == 'did':
+                    return data['value']
+            return ""
+        except  Exception as e:
+            kuaishou_logger.error(f"Error Type: {type(e).__name__}")
+            kuaishou_logger.error(f"Error: {e}")
+            try:
+                page.close()
+                page.quit()
+            except Exception as e:
+                kuaishou_logger.error(f"Error Type: {type(e).__name__}")
+                kuaishou_logger.error(f"Error: {e}")
+
+            page = ChromiumPage(addr_or_opts=co)
+            kuaishou_logger.info("已重新连接浏览器......")
+            retries += 1
+            time.sleep(1)
+    
 
 class FIFOProcessor:
     def __init__(self):

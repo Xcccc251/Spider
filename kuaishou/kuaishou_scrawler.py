@@ -20,7 +20,7 @@ from requests.exceptions import ProxyError, Timeout, SSLError
 
 import common.feishu_api as feishu_api
 from common.feishu_api import get_keyword_list_by_range_kuaishou
-from kuaishou.kuaishou_did import FIFOProcessor, add_did_to_cd, get_dids, get_new_did, get_random_did,page
+from kuaishou.kuaishou_did import FIFOProcessor, add_did_to_cd, get_dids, get_new_did, get_new_did_by_page, get_random_did,co,page1,page2,page3
 from common.start import INSERT_TRINO_LOCK, THIS_UPDATE_TIME, kuaishou_logger, config, get_random_proxy_ks
 from common.trino_client import get_creators_by_dt_media, get_tags_by_id_and_media, insert_kuaishou_user_detail, insert_kuaishou_video_details, insert_success_log_by_media, update_tags_by_id_and_media
 
@@ -588,17 +588,45 @@ def update_did_v2():
         time.sleep(4)
     kuaishou_logger.info("Kuaishou爬虫did更新线程关闭")
         
+def update_did_by_page(page,name):
+    kuaishou_logger.info(f"Kuaishou爬虫did更新线程[{name}]开启")
+    while not STOP_THREAD:
+        try:
+            did = get_new_did_by_page(page)
+            print(f"{name} get a new did : {did}")
+        except  Exception as e:
+            kuaishou_logger.error(f"Error Type: {type(e).__name__}")
+            kuaishou_logger.error(f"{name}获取did时出错: {e}")    
+        did_ex = {
+            "did": did,
+            "ex": int(time.time()) + 300,
+        }
+        DID_QUEUE.add_did_ex(did_ex)
+        time.sleep(4)
+    kuaishou_logger.info(f"Kuaishou爬虫did更新线程[{name}]关闭")
 
 
 def thread_update():
-    # get_dids()
     global access_token
     global app_token
+
+    page1 = ChromiumPage(addr_or_opts=co)
+    time.sleep(2)
+    page2 = ChromiumPage(addr_or_opts=co)
+    time.sleep(2)
+    page3 = ChromiumPage(addr_or_opts=co)
+
     access_token = feishu_api.get_aenant_access_token(app_id,app_serect)
     app_token = feishu_api.get_app_token(access_token, node_token)
 
-    update_did_thread = threading.Thread(target=update_did_v2,daemon=True)
+    update_did_thread = threading.Thread(target=update_did_by_page,daemon=True,kwargs={"page":page1,"name":"page1"})
     update_did_thread.start()
+
+    update_did_thread1 = threading.Thread(target=update_did_by_page,daemon=True,kwargs={"page":page2,"name":"page2"})
+    update_did_thread1.start()
+
+    update_did_thread2 = threading.Thread(target=update_did_by_page,daemon=True,kwargs={"page":page3,"name":"page3"})
+    update_did_thread2.start()
 
     wait_did_thread = threading.Thread(target=wait_did,daemon=True)
     wait_did_thread.start()
@@ -894,7 +922,7 @@ def task_keyword_list_kuaishou_full_update():
                 author['index'] = index
                 index = index + 1
 
-            with ThreadPoolExecutor(max_workers=5) as executor:
+            with ThreadPoolExecutor(max_workers=6) as executor:
                 futures = [executor.submit(task_author, author,len(need_author_list),keyword) for author in need_author_list]
                 
             start_time = time.time()
@@ -1066,25 +1094,24 @@ def task_kuaishou(now):
         print(message)
         feishu_api.sendToFeishu(message)
     finally:
+        STOP_THREAD = True
+        time.sleep(5)
         try:
-            page.close()
-            page.quit()
+            page1.close()
+            page1.quit()
+            page2.close()
+            page2.quit()
+            page3.close()
+            page3.quit()
         except Exception as e:
             print(e)
-        STOP_THREAD = True
+
 
 if __name__ == "__main__":
-    # print(1)
     task_kuaishou(time.perf_counter())
-    # get_new_did_v2()
-    # get_top100_authors_by_keyword("无畏")
-    # get_posts_by_kuaishou_id_v2()
-    # get_posts_by_kuaishou_id_v2()
-
-    # get_posts_by_kuaishou_id("3xny34k4qqubpgu")
-
-    # get_user_info_by_kuaishou_id("3xny34k4qqubpgu")
-
-
-    page.close()
-    page.quit()
+    page1.close()
+    page1.quit()
+    page2.close()
+    page2.quit()
+    page3.close()
+    page3.quit()
