@@ -767,7 +767,7 @@ def get_video_details_by_bvid_list_v2(bvid_list):
     """
     获取指定bvid_list的视频详情
     """
-    with concurrent.futures.ThreadPoolExecutor(max_workers=75) as executor:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=50) as executor:
         video_details = [
             detail
             for detail in executor.map(get_video_detail_by_bvid, bvid_list)
@@ -1177,4 +1177,3 @@ if __name__ == "__main__":
     # send_bilibili_user_detail_message_to_kafka(up_detail)
     # video_details = get_500_videos_by_mid("258878535")
     # send_bilibili_video_details_message_to_kafka(video_details,up_detail)
-

@@ -20,7 +20,7 @@ from requests.exceptions import ProxyError, Timeout, SSLError
 
 import common.feishu_api as feishu_api
 from common.feishu_api import get_keyword_list_by_range_kuaishou
-from kuaishou.kuaishou_did import FIFOProcessor, add_did_to_cd, get_dids, get_new_did, get_new_did_by_page, get_random_did,co,page1,page2,page3
+from kuaishou.kuaishou_did import FIFOProcessor, add_did_to_cd, get_dids, get_new_did, get_new_did_by_page, get_random_did,co
 from common.start import INSERT_TRINO_LOCK, THIS_UPDATE_TIME, kuaishou_logger, config, get_random_proxy_ks
 from common.trino_client import get_creators_by_dt_media, get_tags_by_id_and_media, insert_kuaishou_user_detail, insert_kuaishou_video_details, insert_success_log_by_media, update_tags_by_id_and_media
 
@@ -549,13 +549,6 @@ def update_feishu_token():
 
 
 UPDATE_DID_TIME = 180
-def update_did():
-    kuaishou_logger.info("Kuaishou爬虫did更新线程启动")
-    while not STOP_THREAD:
-        time.sleep(UPDATE_DID_TIME)
-        get_dids()
-    kuaishou_logger.info("DID update thread stopped")
-
 DID_QUEUE = FIFOProcessor()
 
 def wait_did():
@@ -572,7 +565,7 @@ def wait_did():
             DID_QUEUE.add_did_ex(did_ex)
     kuaishou_logger.info("Kuaishou等待did线程结束")
 
-def update_did_v2():
+def update_did():
     kuaishou_logger.info("Kuaishou爬虫did更新线程启动")
     while not STOP_THREAD:
         try:
@@ -587,28 +580,176 @@ def update_did_v2():
         DID_QUEUE.add_did_ex(did_ex)
         time.sleep(4)
     kuaishou_logger.info("Kuaishou爬虫did更新线程关闭")
-        
-def update_did_by_page(page,name):
-    kuaishou_logger.info(f"Kuaishou爬虫did更新线程[{name}]开启")
+
+page1 = None
+page2 = None 
+page3 = None
+RECONNECT = False
+def update_did_page1():
+    global RECONNECT
+    global page1
+    global page2 
+    global page3
+    kuaishou_logger.info(f"Kuaishou爬虫did更新线程[page1]开启")
     while not STOP_THREAD:
         try:
-            did = get_new_did_by_page(page)
-            print(f"{name} get a new did : {did}")
+            if RECONNECT:
+                time.sleep(60)
+            did = get_new_did_by_page(page1)
+            print(f"page1 get a new did : {did}")
         except  Exception as e:
             kuaishou_logger.error(f"Error Type: {type(e).__name__}")
-            kuaishou_logger.error(f"{name}获取did时出错: {e}")    
+            kuaishou_logger.error(f"page1获取did时出错: {e}")   
+            RECONNECT = True
+            time.sleep(20)
+            try:
+                page1.close()
+                page1.quit()
+            except Exception as e:
+                kuaishou_logger.error(f"Error Type: {type(e).__name__}")
+                kuaishou_logger.error(f"Error: {e}")
+            try:
+                page2.close()
+                page2.quit()
+            except Exception as e:
+                kuaishou_logger.error(f"Error Type: {type(e).__name__}")
+                kuaishou_logger.error(f"Error: {e}")
+            try:
+                page3.close()
+                page3.quit()
+            except Exception as e:
+                kuaishou_logger.error(f"Error Type: {type(e).__name__}")
+                kuaishou_logger.error(f"Error: {e}")
+
+            page1 = ChromiumPage(addr_or_opts=co)
+            time.sleep(2)
+            page2 = ChromiumPage(addr_or_opts=co)
+            time.sleep(2)
+            page3 = ChromiumPage(addr_or_opts=co)
+
+            RECONNECT = False
+
         did_ex = {
             "did": did,
             "ex": int(time.time()) + 300,
         }
         DID_QUEUE.add_did_ex(did_ex)
         time.sleep(4)
-    kuaishou_logger.info(f"Kuaishou爬虫did更新线程[{name}]关闭")
+    kuaishou_logger.info(f"Kuaishou爬虫did更新线程[page1]关闭")
+
+
+def update_did_page2():
+    global RECONNECT
+    global page1
+    global page2 
+    global page3
+    kuaishou_logger.info(f"Kuaishou爬虫did更新线程[page2]开启")
+    while not STOP_THREAD:
+        try:
+            if RECONNECT:
+                time.sleep(60)
+            did = get_new_did_by_page(page2)
+            print(f"page2 get a new did : {did}")
+        except  Exception as e:
+            kuaishou_logger.error(f"Error Type: {type(e).__name__}")
+            kuaishou_logger.error(f"page2获取did时出错: {e}")   
+            RECONNECT = True
+            time.sleep(20)
+            try:
+                page1.close()
+                page1.quit()
+            except Exception as e:
+                kuaishou_logger.error(f"Error Type: {type(e).__name__}")
+                kuaishou_logger.error(f"Error: {e}")
+            try:
+                page2.close()
+                page2.quit()
+            except Exception as e:
+                kuaishou_logger.error(f"Error Type: {type(e).__name__}")
+                kuaishou_logger.error(f"Error: {e}")
+            try:
+                page3.close()
+                page3.quit()
+            except Exception as e:
+                kuaishou_logger.error(f"Error Type: {type(e).__name__}")
+                kuaishou_logger.error(f"Error: {e}")
+
+            page1 = ChromiumPage(addr_or_opts=co)
+            time.sleep(2)
+            page2 = ChromiumPage(addr_or_opts=co)
+            time.sleep(2)
+            page3 = ChromiumPage(addr_or_opts=co)
+
+            RECONNECT = False
+
+        did_ex = {
+            "did": did,
+            "ex": int(time.time()) + 300,
+        }
+        DID_QUEUE.add_did_ex(did_ex)
+        time.sleep(4)
+    kuaishou_logger.info(f"Kuaishou爬虫did更新线程[page2]关闭")
+
+
+def update_did_page3():
+    global RECONNECT
+    global page1
+    global page2 
+    global page3
+    kuaishou_logger.info(f"Kuaishou爬虫did更新线程[page3]开启")
+    while not STOP_THREAD:
+        try:
+            if RECONNECT:
+                time.sleep(60)
+            did = get_new_did_by_page(page3)
+            print(f"page3 get a new did : {did}")
+        except  Exception as e:
+            kuaishou_logger.error(f"Error Type: {type(e).__name__}")
+            kuaishou_logger.error(f"page3获取did时出错: {e}")   
+            RECONNECT = True
+            time.sleep(20)
+            try:
+                page1.close()
+                page1.quit()
+            except Exception as e:
+                kuaishou_logger.error(f"Error Type: {type(e).__name__}")
+                kuaishou_logger.error(f"Error: {e}")
+            try:
+                page2.close()
+                page2.quit()
+            except Exception as e:
+                kuaishou_logger.error(f"Error Type: {type(e).__name__}")
+                kuaishou_logger.error(f"Error: {e}")
+            try:
+                page3.close()
+                page3.quit()
+            except Exception as e:
+                kuaishou_logger.error(f"Error Type: {type(e).__name__}")
+                kuaishou_logger.error(f"Error: {e}")
+
+            page1 = ChromiumPage(addr_or_opts=co)
+            time.sleep(2)
+            page2 = ChromiumPage(addr_or_opts=co)
+            time.sleep(2)
+            page3 = ChromiumPage(addr_or_opts=co)
+
+            RECONNECT = False
+             
+        did_ex = {
+            "did": did,
+            "ex": int(time.time()) + 300,
+        }
+        DID_QUEUE.add_did_ex(did_ex)
+        time.sleep(4)
+    kuaishou_logger.info(f"Kuaishou爬虫did更新线程[page3]关闭")
 
 
 def thread_update():
     global access_token
     global app_token
+    global page1 
+    global page2 
+    global page3
 
     page1 = ChromiumPage(addr_or_opts=co)
     time.sleep(2)
@@ -619,14 +760,14 @@ def thread_update():
     access_token = feishu_api.get_aenant_access_token(app_id,app_serect)
     app_token = feishu_api.get_app_token(access_token, node_token)
 
-    update_did_thread = threading.Thread(target=update_did_by_page,daemon=True,kwargs={"page":page1,"name":"page1"})
+    update_did_thread = threading.Thread(target=update_did_page1,daemon=True)
     update_did_thread.start()
 
-    update_did_thread1 = threading.Thread(target=update_did_by_page,daemon=True,kwargs={"page":page2,"name":"page2"})
-    update_did_thread1.start()
-
-    update_did_thread2 = threading.Thread(target=update_did_by_page,daemon=True,kwargs={"page":page3,"name":"page3"})
+    update_did_thread2 = threading.Thread(target=update_did_page2,daemon=True)
     update_did_thread2.start()
+
+    update_did_thread3 = threading.Thread(target=update_did_page3,daemon=True)
+    update_did_thread3.start()
 
     wait_did_thread = threading.Thread(target=wait_did,daemon=True)
     wait_did_thread.start()
@@ -636,6 +777,7 @@ def thread_update():
 
     feishu_token_update_thread = threading.Thread(target=update_feishu_token, daemon=True)
     feishu_token_update_thread.start()
+
 
 
 def is_valid_did(did):
@@ -901,7 +1043,6 @@ def task_keyword_list_kuaishou_full_update():
             author_list = get_top100_authors_by_keyword(keyword)
             kuaishou_logger.info(f"查询到 {len(author_list)} 个作者")
             need_author_list,not_need_author_list = get_authors_kuaishou(author_list)
-            need_author_list = need_author_list[:20]
             kuaishou_logger.info(f"需要查询 {len(need_author_list)} 个作者")
             print(f"Need:{need_author_list}")
             print(f"Not Need:{not_need_author_list}")
@@ -1095,23 +1236,8 @@ def task_kuaishou(now):
         feishu_api.sendToFeishu(message)
     finally:
         STOP_THREAD = True
-        time.sleep(5)
-        try:
-            page1.close()
-            page1.quit()
-            page2.close()
-            page2.quit()
-            page3.close()
-            page3.quit()
-        except Exception as e:
-            print(e)
+        time.sleep(20)
 
 
 if __name__ == "__main__":
     task_kuaishou(time.perf_counter())
-    page1.close()
-    page1.quit()
-    page2.close()
-    page2.quit()
-    page3.close()
-    page3.quit()
