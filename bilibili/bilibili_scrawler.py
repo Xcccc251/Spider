@@ -505,7 +505,7 @@ def get_video_bvid_by_number_and_mid(mid,number):
                 "keywords": "",
             }
             response = requests.get("https://api.bilibili.com/x/series/recArchivesByKeywords", headers=headers,
-                                    params=params, proxies=proxies)
+                                    params=params, proxies=proxies,timeout=4)
             bilibili_logger.info(f"Response status code: {response.status_code}")
 
             archives = response.json().get("data").get("archives", [])
@@ -939,7 +939,7 @@ def task_keyword_list_bilibili_incremental_update():
     global THIS_UPDATE_CREATOR_NUM
     global THIS_UPDATE_CREATOR_NUM_INCR
     global THIS_UPDATE_VIDEO_NUM
-    this_day_creators = get_this_day_update_creators_by_media("bilibili")
+    this_day_creators = THIS_UPDATE_CREATORS
     previous_creators = get_previous_day_update_creators_by_media("bilibili")
     need_update_creators = []
     for mid in previous_creators:
