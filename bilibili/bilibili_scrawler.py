@@ -1042,7 +1042,7 @@ def task_keyword_list_bilibili_full_update():
                 else:
                     send_bilibili_video_details_message_to_kafka(video_details, up_detail)
                 
-                THIS_UPDATE_CREATORS.append(mid)
+                THIS_UPDATE_CREATORS.append(str(mid))
                 THIS_UPDATE_CREATOR_NUM  += 1
                 THIS_UPDATE_VIDEO_NUM  += len(video_details)
                 ALL_TRINO_TIME_BILIBILI += time.time() - start
