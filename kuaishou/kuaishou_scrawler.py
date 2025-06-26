@@ -1034,7 +1034,7 @@ def task_keyword_list_kuaishou_full_update():
         print(keyword_list)
         for row in keyword_list:
             if DID_QUEUE.get_size() < 100:
-                time.sleep(700)
+                time.sleep(800)
 
             keyword = row["keyword"]
             THIS_UPDATE_KEYWORD_NUM_KS += 1
@@ -1063,7 +1063,7 @@ def task_keyword_list_kuaishou_full_update():
                 author['index'] = index
                 index = index + 1
 
-            with ThreadPoolExecutor(max_workers=6) as executor:
+            with ThreadPoolExecutor(max_workers=5) as executor:
                 futures = [executor.submit(task_author, author,len(need_author_list),keyword) for author in need_author_list]
                 
             start_time = time.time()
