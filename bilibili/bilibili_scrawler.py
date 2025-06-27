@@ -195,7 +195,7 @@ def get_video_tag_names_by_bvid(bvid):
     max_retries = 3
     while retries < max_retries:
         proxy = get_random_proxy()
-        bilibili_logger.info(f"Attempt {retries + 1}/{max_retries} with proxy: {proxy}")
+
         try:
             proxy_url = f"http://{proxy['ip']}:{proxy['port']}"
             proxies = {'http': proxy_url, 'https': proxy_url}
@@ -532,7 +532,6 @@ def get_video_data_by_bvid(bvid):
     max_retries = 3
     while retries < max_retries:
         proxy = get_random_proxy()
-        bilibili_logger.info(f"Attempt {retries + 1}/{max_retries} with proxy: {proxy}")
 
         try:
             proxy_url = f"http://{proxy['ip']}:{proxy['port']}"
@@ -767,7 +766,7 @@ def get_video_details_by_bvid_list_v2(bvid_list):
     """
     获取指定bvid_list的视频详情
     """
-    with concurrent.futures.ThreadPoolExecutor(max_workers=50) as executor:
+    with concurrent.futures.ThreadPoolExecutor(max_workers=55) as executor:
         video_details = [
             detail
             for detail in executor.map(get_video_detail_by_bvid, bvid_list)
@@ -957,13 +956,13 @@ def task_keyword_list_bilibili_incremental_update():
         up_detail["tags"] = str(get_tags_by_id_and_media(mid,"bilibili"))
         bilibili_logger.info("用户信息查询完毕，上传数据库......")
         start = time.time()
-        insert_bilibili_user_detail(up_detail)
+        send_bilibili_user_detail_message_to_kafka(up_detail)
         ALL_TRINO_TIME_BILIBILI += time.time() - start
         bilibili_logger.info(f"Starting to get videos for up {mid}")
         video_details = get_500_videos_by_mid(mid)
         bilibili_logger.info("视频列表查询完毕，上传数据库......")
         start = time.time()
-        insert_bilibili_video_details(video_details, up_detail)
+        send_bilibili_video_details_message_to_kafka(video_details, up_detail)
         THIS_UPDATE_VIDEO_NUM  += len(video_details)
         ALL_TRINO_TIME_BILIBILI += time.time() - start
 
