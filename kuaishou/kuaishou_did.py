@@ -140,14 +140,31 @@ co.set_user_agent(
 co.set_argument('--charset=UTF-8')  # 设置编码为 UTF-8
 co.incognito(True)
 
-def get_new_did(page : ChromiumPage):
+page = None 
+
+def page_init():
+    global page
+    page = ChromiumPage(addr_or_opts=co)
+    return 
+
+def page_close():
+    global page
+    try:
+        page.close()
+        page.quit()
+    except:
+        pass
+    return
+
+def get_new_did():
+    global page
     retries = 0
     while retries < 3:
         try:              
             page.clear_cache()
-            page.get("https://m.kuaishou.com/")
+            page.get("https://www.kuaishou.com/?isHome=1")
             time.sleep(5)
-            page.get("https://m.kuaishou.com/")
+            page.get("https://www.kuaishou.com/?isHome=1")
             cookies = page.cookies()
 
             for data in cookies:
@@ -173,9 +190,9 @@ def get_new_did(page : ChromiumPage):
 
 def get_new_did_by_page(page : ChromiumPage):     
     page.clear_cache()
-    page.get("https://m.kuaishou.com/")
+    page.get("https://www.kuaishou.com/?isHome=1")
     time.sleep(5)
-    page.get("https://m.kuaishou.com/")
+    page.get("https://www.kuaishou.com/?isHome=1")
     cookies = page.cookies()
 
     for data in cookies:
