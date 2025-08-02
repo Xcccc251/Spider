@@ -2,8 +2,8 @@ scraping:
   max_retries: 3
 
 app_id: 'cli_a768ce1d96ba100c'
-app_serect: 'ztTyLaRZQ4bpPVuDyzUfefZo5qHDWSZY'
-node_token: 'Aqzlw2TWki4P0LkZcLgcwylynrh'
+app_serect: ''
+node_token: ''
 bilibili_sheet_up_list: 'y1QigL'
 bilibili_sheet_keyword_list: '3fd0be'
 douyin_sheet_up_list: 'i1PSbV'
